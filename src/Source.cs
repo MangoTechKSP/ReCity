@@ -1,0 +1,207 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ReCity
+{
+    public sealed class Source:IDisposable
+    {
+        readonly string atlas;
+        readonly TileCache cache;
+        readonly object state=new object();
+        readonly Grid.PlantRule[] zones;
+        readonly Func<string,CancellationToken,byte[]> request;
+        // Flight and prefetch share two HTTP slots and the same per-tile locks.
+        readonly SemaphoreSlim http=new SemaphoreSlim(2,2),endpoint=new SemaphoreSlim(1,1);
+        readonly SemaphoreSlim[] lanes=new SemaphoreSlim[32];
+        CancellationTokenSource session=new CancellationTokenSource();
+        volatile CancellationTokenSource prefetch;
+        volatile Func<string> progress;
+        static Func<string> Message(string key,params object[] args)=>()=>Texts.T(key,args);
+        volatile bool disposed;
+        volatile string template;
+        DateTime retry;
+        public Source(string path):this(path,Download){}
+        internal Source(string path,Func<string,CancellationToken,byte[]> request){
+            this.request=request;
+            atlas=Path.Combine(path,"Atlas");cache=new TileCache(Path.Combine(path,"Cache"));
+            for(int i=0;i<lanes.Length;i++)lanes[i]=new SemaphoreSlim(1,1);
+            var rules=new List<Grid.PlantRule>();
+            var file=Path.Combine(path,"zones.csv");
+            if(File.Exists(file))foreach(string line in File.ReadAllLines(file)) {
+                var v=line.Split(',');
+                if(v.Length!=4 || line.TrimStart().StartsWith("#"))continue;
+                if(!double.TryParse(v[0],NumberStyles.Float,CultureInfo.InvariantCulture,out var lat) ||
+                   !double.TryParse(v[1],NumberStyles.Float,CultureInfo.InvariantCulture,out var lon) ||
+                   !float.TryParse(v[2],NumberStyles.Float,CultureInfo.InvariantCulture,out var radius))continue;
+                if(!(Math.Abs(lat)<85 && Math.Abs(lon)<=180 && radius>0 && radius<=5000))continue;
+                int kind=Array.IndexOf(new[]{"clear","broadleaf","pine","palm"},v[3].Trim());
+                if(kind>=0)rules.Add(new Grid.PlantRule{Lat=lat,Lon=lon,Radius=radius,Flag=(byte)(kind*32)});
+            }
+            zones=rules.ToArray();
+        }
+
+        public long CapacityMiB {get=>cache.CapacityMiB;set=>cache.CapacityMiB=value;}
+        public long CachedBytes=>cache.Bytes;
+        public int CachedTiles=>cache.Count;
+        public string CacheError=>cache.Error;
+        public bool Prefetching=>prefetch!=null;
+        public string PrefetchStatus=>progress?.Invoke()??"";
+        public bool Online {
+            get{lock(state)return session!=null;}
+            set{
+                CancellationTokenSource stop=null;
+                lock(state){
+                    if(disposed || value==(session!=null))return;
+                    if(value)session=new CancellationTokenSource();
+                    else{stop=session;session=null;}
+                }
+                // Old requests keep the old, cancelled session even if toggled back on.
+                stop?.Cancel();
+            }
+        }
+        public void Dispose(){
+            CancellationTokenSource stop;
+            lock(state){
+                disposed=true;stop=session;session=null;
+            }
+            stop?.Cancel();
+        }
+        static byte[] Download(string url,CancellationToken cancel) {
+            cancel.ThrowIfCancellationRequested();
+            var req=(HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent="ReCity-KSP/0.2";req.Timeout=12000;req.ReadWriteTimeout=12000;
+            req.AllowAutoRedirect=false;req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+            using(cancel.Register(()=>ThreadPool.QueueUserWorkItem(_=>req.Abort())))
+            using(var response=(HttpWebResponse)req.GetResponse())
+            using(var stream=response.GetResponseStream())
+            using(var buf=new MemoryStream()) {
+                if(response.StatusCode!=HttpStatusCode.OK)throw new IOException(Texts.T("status.http",(int)response.StatusCode));
+                var bytes=new byte[32768];int n;
+                while((n=stream.Read(bytes,0,bytes.Length))>0) {
+                    cancel.ThrowIfCancellationRequested();
+                    if(buf.Length+n>TileCache.MaxTileBytes)throw new InvalidDataException(Texts.T("status.oversize"));
+                    buf.Write(bytes,0,n);
+                }
+                return buf.ToArray();
+            }
+        }
+        string Template(CancellationToken token) {
+            if(template!=null)return template;
+            endpoint.Wait(token);
+            try{
+                if(template!=null)return template;
+                if(DateTime.UtcNow<retry)throw new IOException(Texts.T("status.retry"));
+                retry=DateTime.UtcNow.AddSeconds(45);
+                string json=Encoding.UTF8.GetString(request("https://tiles.openfreemap.org/planet",token)).Replace("\\/","/");
+                var m=Regex.Match(json,@"https://tiles\.openfreemap\.org/planet/[A-Za-z0-9_/-]+/\{z\}/\{x\}/\{y\}\.pbf");
+                if(!m.Success)throw new InvalidDataException(Texts.T("status.endpoint"));
+                return template=m.Value;
+            }finally{
+                if(token.IsCancellationRequested)retry=DateTime.MinValue;
+                endpoint.Release();
+            }
+        }
+        public List<Feature> Read(Grid g,bool online) {
+            CancellationToken token;
+            lock(state){
+                if(disposed)return null;
+                token=online && session!=null?session.Token:CancellationToken.None;
+            }
+            try{return ReadCore(g,token,false);}
+            catch(Exception)when(token.IsCancellationRequested){return null;}
+        }
+        List<Feature> ReadCore(Grid g,CancellationToken token,bool requireCache){
+            token.ThrowIfCancellationRequested();
+            g.Rules=zones;
+            string id=g.Id,local=Path.Combine(atlas,id+".rcz");
+            if(File.Exists(local)){
+                g.ReadLidar(Path.GetDirectoryName(atlas));
+                return Map.Read(File.ReadAllBytes(local),g);
+            }
+            var lane=lanes[(g.X*17+g.Y)&31];
+            lane.Wait(token);
+            try {
+                var raw=cache.Read(id);
+                if(raw!=null){
+                    try{return Map.Read(raw,g);}
+                    catch(Exception ex)when(ex is InvalidDataException || ex is ArgumentException ||
+                        ex is OverflowException || ex is IndexOutOfRangeException || ex is IOException){
+                        if(!token.CanBeCanceled)throw new InvalidDataException(Texts.T("status.corrupt",id));
+                    }
+                }
+                // CancellationToken.None is the explicit offline path. No endpoint lookup.
+                if(!token.CanBeCanceled)return null;
+                http.Wait(token);
+                try{
+                    string url=Template(token).Replace("{z}","14").Replace("{x}",g.X.ToString(CultureInfo.InvariantCulture))
+                        .Replace("{y}",g.Y.ToString(CultureInfo.InvariantCulture));
+                    token.ThrowIfCancellationRequested();
+                    raw=request(url,token);
+                }finally{http.Release();}
+                token.ThrowIfCancellationRequested();
+                if(raw.Length==0 || raw.Length>TileCache.MaxTileBytes)throw new InvalidDataException(Texts.T("status.size",id));
+                var map=Map.Read(raw,g);
+                token.ThrowIfCancellationRequested();
+                if(!cache.Store(id,raw) && requireCache)throw new IOException(cache.Error);
+                return map;
+            }finally{lane.Release();}
+        }
+        public bool Prefetch(double lat,double lon,int radius){
+            lock(state){
+                if(prefetch!=null || disposed)return false;
+                if(session==null){progress=Message("status.online");return false;}
+                if(!(Math.Abs(lat)<84.9 && Math.Abs(lon)<=180 && (radius==1 || radius==2))){
+                    progress=Message("status.region");return false;
+                }
+                var job=CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+                prefetch=job;progress=Message("status.prep");
+                Task.Run(()=>PrefetchArea(lat,lon,radius,job));
+                return true;
+            }
+        }
+        public void CancelPrefetch(){lock(state)prefetch?.Cancel();}
+        void PrefetchArea(double lat,double lon,int radius,CancellationTokenSource job){
+            var token=job.Token;
+            int total=(2*radius+1)*(2*radius+1),processed=0,local=0,failed=0;
+            string last="";
+            var disk=new List<string>();
+            try {
+                int x=(int)Grid.TileX(lon),y=(int)Grid.TileY(lat);
+                for(int ring=0;ring<=radius;ring++)
+                for(int j=-ring;j<=ring;j++)for(int i=-ring;i<=ring;i++){
+                    if(Math.Max(Math.Abs(i),Math.Abs(j))!=ring)continue;
+                    token.ThrowIfCancellationRequested();
+                    var g=new Grid(x+i,y+j);
+                    bool bundled=File.Exists(Path.Combine(atlas,g.Id+".rcz"));
+                    try{
+                        // One background download at a time, paced even if flight is fetching.
+                        if(!bundled && !cache.Contains(g.Id) && token.WaitHandle.WaitOne(500))
+                            token.ThrowIfCancellationRequested();
+                        ReadCore(g,token,true);
+                        if(bundled)local++;else disk.Add(g.Id);
+                    }catch(Exception ex)when(!token.IsCancellationRequested){
+                        failed++;last=g.Id+" "+ex.GetBaseException().Message;
+                        if(ex is WebException || failed>=3)return;
+                    }
+                    processed++;progress=Message("status.count",processed,total,failed);
+                }
+            }catch(Exception ex){
+                if(!token.IsCancellationRequested)last=ex.GetBaseException().Message;
+            }finally{
+                int ready=local;
+                foreach(var id in disk)if(cache.Contains(id))ready++;
+                string note=token.IsCancellationRequested?"status.cancel":ready==total?"status.done":"status.partial";
+                bool grow=ready<disk.Count+local;
+                progress=()=>Texts.T(note,ready,total)+(grow?" · "+Texts.T("status.grow"):"")+(last==""?"":" · "+last);
+                lock(state){prefetch=null;job.Dispose();}
+            }
+        }
+    }
+}

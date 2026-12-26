@@ -1,0 +1,132 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using ReCity;
+
+internal static class CacheTest
+{
+    const int MB=1024*1024;
+    static string fixture,root;
+    static int calls,endpoints;
+    static byte[] tile;
+    static void Check(bool ok,string purpose){if(!ok)throw new Exception("FAILED "+purpose);}
+    static void Await(Func<bool> f,string purpose,int ms=5000){Check(SpinWait.SpinUntil(f,ms),purpose);}
+    static byte[] Mock(string url,CancellationToken cancel){
+        if(url.EndsWith("/planet")){
+            Interlocked.Increment(ref endpoints);
+            return Encoding.UTF8.GetBytes("https://tiles.openfreemap.org/planet/test/{z}/{x}/{y}.pbf");
+        }
+        Check(url.Contains("/test/14/"),"template");
+        Interlocked.Increment(ref calls);Thread.Sleep(15);
+        return tile;
+    }
+    static void Budget(){
+        string dir=Path.Combine(root,"quota");Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir,"manual.pbf"),"ignored");
+        var c=new TileCache(dir);
+        Check(c.CapacityMiB==8192,"default quota");
+        c.CapacityMiB=16;
+        byte[] large=new byte[6*MB];
+        Check(c.Store("5-5",large) && c.Store("5-6",large),"fill");
+        File.SetLastWriteTimeUtc(Path.Combine(dir,"5-6.pbf"),DateTime.UtcNow.AddDays(-1));
+        Check(c.Read("5-5").Length==large.Length,"read");
+        c=new TileCache(dir){CapacityMiB=16};
+        Check(c.Store("5-7",large) && c.Contains("5-5") && !c.Contains("5-6"),"LRU after restart");
+        Check(c.Count==2 && c.Bytes==12*MB,"accounting");
+        c.CapacityMiB=9999;
+        Check(c.CapacityMiB==9999 && c.Store("5-8",large) && c.Bytes==18*MB,"large quota");
+        c.CapacityMiB=long.MaxValue;
+        Check(c.Contains("5-8"),"quota overflow");
+        c.CapacityMiB=0;
+        Check(c.CapacityMiB==0 && c.Contains("5-8"),"unlimited quota");
+        c.CapacityMiB=16;
+        Await(()=>c.Bytes<=16*MB,"evict after shrinking");
+        Check(c.Contains("5-8") && c.Count==2,"lru shrink");
+        string filename=Path.Combine(dir,"5-8.pbf");
+        using(var locked=new FileStream(filename,FileMode.Open,FileAccess.Read,FileShare.None)){
+            Check(!c.Store("5-8",tile) && c.Error.Length>0,"failed commit");
+        }
+        Check(new FileInfo(filename).Length==large.Length,"previous file intact");
+        Check(c.Store("5-8",tile) && c.Bytes==large.Length+tile.Length && c.Error=="","replace");
+        Check(File.Exists(Path.Combine(dir,"manual.pbf")) && Directory.GetFiles(dir,"*.rcpart").Length==0,"clean staging");
+        Console.WriteLine("Default 8192 MiB, custom 9999, unlimited, overflow, persisted LRU, accounting, shrinking, blocked atomic replacement and recovery passed");
+    }
+    static void Offline(){
+        string dir=Path.Combine(root,"offline");
+        Directory.CreateDirectory(Path.Combine(dir,"Atlas"));
+        File.Copy(fixture,Path.Combine(dir,"Atlas","41-40.rcz"));
+        string cached=Path.Combine(dir,"Cache","40-40.pbf");
+        using(var s=new Source(dir,Mock)){
+            s.Online=false;
+            Check(s.Read(new Grid(41,40),true).Count>0,"atlas");
+            Check(s.Read(new Grid(40,40),true)==null && !s.Prefetch(0,0,1),"offline gate");
+            s.Online=true;
+            Check(s.Read(new Grid(40,40),false)==null && calls==0 && endpoints==0,"offline request");
+            Parallel.For(0,8,i=>Check(s.Read(new Grid(40,40),true).Count>0,"shared tile"));
+            Check(calls==1 && endpoints==1 && s.CachedTiles==1 && s.CachedBytes==tile.Length,"deduplication");
+            File.WriteAllBytes(cached,new byte[]{26,255});
+            Check(s.Read(new Grid(40,40),true).Count>0 && calls==2 && s.CachedBytes==tile.Length,"corruption recovery");
+        }
+        using(var s=new Source(dir,Mock){Online=false}){
+            Check(s.Read(new Grid(40,40),true).Count>0 && calls==2 && endpoints==1,"offline across sessions");
+        }
+        Console.WriteLine("Offline atlas, strict offline networking, eight parallel readers, corruption recovery and restart passed");
+    }
+    static void Areas(){
+        string dir=Path.Combine(root,"prefetch");
+        var center=new Grid(16383,7654);
+        int before=calls;
+        using(var s=new Source(dir,Mock)){
+            Check(s.Prefetch(center.Lat,center.Lon,1) && !s.Prefetch(center.Lat,center.Lon,2),"start 3x3");
+            Await(()=>!s.Prefetching,"end 3x3",15000);
+            Check(s.PrefetchStatus.Contains("9/9") && s.CachedTiles==9 && calls-before==9,"3x3 "+s.PrefetchStatus);
+            Check(File.Exists(Path.Combine(dir,"Cache","0-7654.pbf")),"longitude wrap");
+            Directory.CreateDirectory(Path.Combine(dir,"Atlas"));
+            for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+                if(Math.Max(Math.Abs(i),Math.Abs(j))!=2)continue;
+                var g=new Grid(center.X+i,center.Y+j);
+                File.Copy(fixture,Path.Combine(dir,"Atlas",g.Id+".rcz"));
+            }
+            Check(s.Prefetch(center.Lat,center.Lon,2),"start 5x5");
+            Await(()=>!s.Prefetching,"end 5x5",15000);
+            Check(s.PrefetchStatus.Contains("25/25") && calls-before==9,"5x5 local "+s.PrefetchStatus);
+            Check(s.Prefetch(0,0,2),"area cancellation");
+            s.CancelPrefetch();Await(()=>!s.Prefetching,"cancel complete");
+            Check(s.PrefetchStatus.Contains("已取消") && calls-before==9,"cancel status");
+        }
+        Console.WriteLine("3x3 and 5x5 offline regions, wrap at 180 degrees, duplicate request suppression and cancellation passed");
+    }
+    static void Cancel(){
+        var sent=new ManualResetEventSlim();
+        using(var s=new Source(Path.Combine(root,"cancel"),(url,token)=>{
+            sent.Set();
+            token.WaitHandle.WaitOne(8000);
+            token.ThrowIfCancellationRequested();
+            throw new Exception("request not cancelled");
+        })){
+            var read=Task.Run(()=>s.Read(new Grid(42,41),true));
+            Check(sent.Wait(2000),"download started");
+            s.Online=false;
+            Check(read.Wait(2000) && read.Result==null && s.CachedTiles==0,"cancel live request");
+        }
+        using(var s=new Source(Path.Combine(root,"unavailable"),(url,token)=>{throw new System.Net.WebException("test unavailable");})){
+            Check(s.Prefetch(10,20,2),"offline prefetch error");
+            Await(()=>!s.Prefetching,"failure complete");
+            Check(s.PrefetchStatus.Contains("unavailable") && s.PrefetchStatus.Contains("0/25"),"failure reported");
+        }
+        Console.WriteLine("Switching offline aborts in-flight requests and reports prefetch transport failure");
+    }
+    static void Main(string[] args){
+        root=args[0];fixture=args[1];tile=File.ReadAllBytes(fixture);
+        try{Budget();Offline();Areas();Cancel();Console.WriteLine("CACHE TESTS PASSED");}
+        finally{
+            var parent=Directory.GetParent(Path.GetFullPath(root));
+            Guid id;
+            if(parent!=null && parent.Name=="cache-tests" && Guid.TryParseExact(Path.GetFileName(root),"N",out id) && Directory.Exists(root))
+                Directory.Delete(root,true);
+        }
+    }
+}

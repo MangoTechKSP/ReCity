@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using static ReCity.Batch;
+
+namespace ReCity
+{
+    public sealed class District
+    {
+        public const int Pixels=1024;
+        public const byte Block=1, Meadow=2, Forest=4, Urban=8, Water=16,Verge=128;
+        public readonly byte[] Mask=new byte[Pixels*Pixels];
+        public readonly Grid G;
+        public readonly Batch Buildings=new Batch(),Roads=new Batch(),Details=new Batch(),Icons=new Batch();
+        public readonly Batch FarIcons=new Batch(),Glazing=new Batch();
+        public readonly List<Plant> Plants=new List<Plant>();
+        public readonly Housing Housing;
+        public int Inferred;
+        public Traffic Flow;
+        public Canopy Canopy;
+        public int Count,Measured,Estimated,Routes,Special,Laser,Registered;
+        readonly List<Mark> localMarks=new List<Mark>();
+        readonly float half,scale;
+        readonly float[] sums=new float[64];
+        readonly int[] counts=new int[64];
+        public District(Grid g) {
+            G=g;half=g.Size*.5f;scale=Pixels/g.Size;Housing=new Housing(g.Size);
+            foreach(var l in Landmark.All) {
+                if(l.ModernPlaza && g.Historic)continue;
+                Vector2 p=g.Local(l.Lat,l.Lon);
+                if(Mathf.Max(Math.Abs(p.x),Math.Abs(p.y))<half+(l.Id=="White"?145:l.Radius+20))localMarks.Add(l);
+            }
+            if(g.Historic)foreach(var t in Classic.Towers){
+                if(g.Local(t.Lat,t.Lon).magnitude<g.Size*.72f+105)localMarks.Add(t);
+            }
+        }
+        public byte Zone(Vector2 p) {
+            int x=(int)((p.x+half)*scale),y=(int)((p.y+half)*scale);
+            return x<0||y<0||x>=Pixels||y>=Pixels?Block:Mask[y*Pixels+x];
+        }
+        void Span(int row,float a,float b,byte bits) {
+            int l=Math.Max(0,(int)((a+half)*scale)),r=Math.Min(Pixels-1,(int)((b+half)*scale));
+            for(int x=l;x<=r;x++)Mask[row*Pixels+x]|=bits;
+        }
+        internal void Circle(Vector2 p,float rad,byte bits) {
+            int l=Math.Max(0,(int)((p.y-rad+half)*scale)),r=Math.Min(Pixels-1,(int)((p.y+rad+half)*scale));
+            for(int i=l;i<=r;i++) {
+                float dz=(i+.5f)/scale-half-p.y;
+                float dx=Mathf.Sqrt(Mathf.Max(0,rad*rad-dz*dz));Span(i,p.x-dx,p.x+dx,bits);
+            }
+        }
+        struct Edge {
+            public float lo,hi,x,slope;
+            public float X(float y)=>x+(y-lo)*slope;
+            public Edge(Vector2 a,Vector2 b) {
+                if(a.y>b.y){var t=a;a=b;b=t;}
+                lo=a.y;hi=b.y;x=a.x;slope=(b.x-a.x)/(hi-lo);
+            }
+        }
+        // Even-odd scan conversion. The same rings form both the roof and the scatter mask.
+        void Fill(List<List<Vector2>> paths,byte bits,float roof=0,int colour=0) {
+            var edges=new List<Edge>();
+            foreach(var ring in paths) {
+                var last=ring[ring.Count-1];
+                foreach(var v in ring) {
+                    if(Math.Abs(v.y-last.y)>.0001f)edges.Add(new Edge(last,v));
+                    last=v;
+                }
+            }
+            if(edges.Count==0)return;
+            edges.Sort((a,b)=>a.lo.CompareTo(b.lo));
+            var active=new List<Edge>();var hits=new List<float>();
+            int k=0;
+            for(int i=Math.Max(0,(int)((edges[0].lo+half)*scale));i<Pixels;i++) {
+                float y=(i+.5f)/scale-half;
+                while(k<edges.Count && edges[k].lo<=y)active.Add(edges[k++]);
+                hits.Clear();
+                for(int j=active.Count-1;j>=0;j--) {
+                    Edge e=active[j];if(e.hi<=y)active.RemoveAt(j);else hits.Add(e.X(y));
+                }
+                if(active.Count==0 && k==edges.Count)break;
+                hits.Sort();
+                for(int j=1;j<hits.Count;j+=2)Span(i,hits[j-1],hits[j],bits);
+            }
+            if(colour==0)return;
+            active.Clear();k=0;
+            var levels=new List<float>();
+            foreach(var e in edges){levels.Add(e.lo);levels.Add(e.hi);}
+            levels.Sort();
+            for(int i=1;i<levels.Count;i++) {
+                float a=levels[i-1],b=levels[i];if(b-a<.0001f)continue;
+                float mid=(a+b)*.5f;
+                while(k<edges.Count && edges[k].lo<=mid)active.Add(edges[k++]);
+                for(int j=active.Count-1;j>=0;j--)if(active[j].hi<=mid)active.RemoveAt(j);
+                active.Sort((u,v)=>u.X(mid).CompareTo(v.X(mid)));
+                for(int j=1;j<active.Count;j+=2) {
+                    Edge l=active[j-1],r=active[j];
+                    Buildings.Face(new Vector3(l.X(b),roof,b),new Vector3(r.X(b),roof,b),
+                        new Vector3(r.X(a),roof,a),new Vector3(l.X(a),roof,a),colour,6);
+                }
+            }
+        }
+        static float Axis(Vector2 v,int i) => i==0?v.x:i==1?-v.x:i==2?v.y:-v.y;
+        List<Vector2> Clip(List<Vector2> path) {
+            for(int i=0;i<4 && path.Count>0;i++) {
+                bool outside=false;
+                foreach(var v in path)if(Axis(v,i)>half){outside=true;break;}
+                if(!outside)continue;
+                var next=new List<Vector2>();var prev=path[path.Count-1];
+                foreach(var v in path) {
+                    float a=Axis(prev,i)-half,b=Axis(v,i)-half;
+                    if((a>0)!=(b>0))next.Add(Vector2.Lerp(prev,v,a/(a-b)));
+                    if(b<=0)next.Add(v);
+                    prev=v;
+                }
+                path=next;
+            }
+            return path;
+        }
+        bool Segment(ref Vector2 p,ref Vector2 q) {
+            for(int i=0;i<4;i++) {
+                float a=Axis(p,i)-half,b=Axis(q,i)-half;
+                if(a>0 && b>0)return false;
+                if(a>0)p=Vector2.Lerp(p,q,a/(a-b));
+                else if(b>0)q=Vector2.Lerp(p,q,a/(a-b));
+            }
+            return (q-p).sqrMagnitude>.01f;
+        }
+        static float Area(List<Vector2> r) {
+            double a=0;var p=r[r.Count-1];
+            foreach(var q in r){a+=(double)p.y*q.x-(double)p.x*q.y;p=q;}
+            return (float)a*.5f;
+        }
+        int Cell(Vector2 p)=>Mathf.Clamp((int)((p.x+half)*8/G.Size),0,7)+8*Mathf.Clamp((int)((p.y+half)*8/G.Size),0,7);
+        static readonly int[] Walls={0xb39d85,0x9a7c6a,0xc1b7a8,0xaeaa9e,0xc2b49b,0x996551,0xa2a3a0,0xcdc6b8};
+        static readonly int[] Windows={0x718e9e,0x6e838b,0x526676,0x6b898e,0x879aa6,0x94a5af};
+        static readonly int[] Roofs={0x827e74,0x656565,0x777879,0x989789,0xa09d93,0xb0a89b};
+        void Building(Feature f,List<List<Vector2>> paths) {
+            var r=paths[0];if(r.Count<3 || r.Count>1800)return;
+            float area=Area(r);if(area<6)return;
+            Vector2 min=r[0],max=r[0];float low=float.MaxValue,high=float.MinValue;
+            foreach(var p in r){min=Vector2.Min(min,p);max=Vector2.Max(max,p);float h=G.H(p);low=Math.Min(low,h);high=Math.Max(high,h);}
+            var ctr=(min+max)/2;
+            if(f.FromImage && (Zone(ctr)&(Water|Block))!=0)return;
+            if(G.Historic && Classic.InPlaza(G,ctr))return;
+            if(!G.Historic && G.X==4823 && G.Y==6160)
+                foreach(var site in Classic.Towers)if((ctr-G.Local(site.Lat,site.Lon)).sqrMagnitude<31*31)return;
+            foreach(var l in localMarks) {
+                var pos=G.Local(l.Lat,l.Lon);
+                if(l.Contains(ctr-pos) || (l!=Landmark.Brooklyn && l.Id!="Oculus" && f.H>85 && (pos-ctr).magnitude<l.Radius+12))return;
+                if(l.Id=="White" && Mathf.Abs(ctr.x-pos.x)<113 && Mathf.Abs(ctr.y-pos.y)<71)return;
+            }
+            var random=new System.Random(unchecked((int)(ctr.x*51)*7919+(int)(ctr.y*57)));
+            float height=f.H;
+            // A common five-metre fallback looks identical to a tagged 5 m wall.
+            // Preserve small outbuildings, elevated parts and all survey heights.
+            if(!(height>0 && height<1100) || (!f.Survey && height==5 && f.Min==0 && area>=65)) {
+                int i=Cell(ctr);float near=counts[i]>=3?Math.Min(60,sums[i]/counts[i]):11;
+                float usual=area<60?4:area<180?7:area>1800?17:12;
+                float laser=FromRaster(paths,min,max);
+                if(laser>0){height=laser;Laser++;}
+                else {
+                    float blend=area<100?.1f:area>450?.53f:.34f;
+                    float baseHeight=Mathf.Lerp(usual,near,blend);
+                    if((Zone(ctr)&Urban)==0 && counts[i]<3)baseHeight=Math.Min(8,baseHeight);
+                    height=Mathf.Max(3,Mathf.Round(baseHeight*(.76f+.48f*(float)random.NextDouble())/3)*3);
+                    Estimated++;
+                }
+            } else if(f.Survey)Measured++;
+            if(height<=f.Min || f.Min<0 || height<1)return;
+            Count++;
+            if(f.FromImage)Inferred++;
+            int style=height>66 && (f.Year==0 || f.Year>=1950)?3+random.Next(2):(random.Next(3)==0?2:1);
+            int c=style>=3?Windows[random.Next(Windows.Length)]:Walls[random.Next(Walls.Length)];
+            int roof=Roofs[random.Next(Roofs.Length)];
+            float floor=f.Min>0?G.H(ctr)+f.Min:low-2.5f,top=high+height;
+            int key=Housing.Add(paths,min,max,floor,top,high,area,c,roof,style);
+            Buildings.Seed=Details.Seed=key;
+            foreach(var ring in paths) {
+                Vector2 a=ring[ring.Count-1];
+                foreach(var b in ring) {
+                    float len=(b-a).magnitude;
+                    if(len>.05f) {
+                        int n=Math.Max(1,(int)(len/4));
+                        for(int j=0;j<=n;j++)Circle(Vector2.Lerp(a,b,(float)j/n),3.4f,Block);
+                        Buildings.Face(P(a,floor),P(b,floor),P(b,top),P(a,top),c,style,len,top-floor,floor-high);
+                        if(area>180 && len>4 && height>5)
+                            Details.Face(P(a,top),P(b,top),P(b,top+.52f),P(a,top+.52f),roof);
+                    }
+                    a=b;
+                }
+            }
+            Fill(paths,Block,top,roof);
+            if(area>320 && paths.Count==1 && height>7 && Fits(r,ctr,3))
+                new Equipment(Details,P(ctr,top)).Build();
+        }
+        float FromRaster(List<List<Vector2>> paths,Vector2 min,Vector2 max) {
+            if(G.Lidar==null)return 0;
+            var samples=new List<byte>();
+            int n=Grid.LidarSize;
+            int w=Mathf.Clamp((int)((min.x/G.Size+.5f)*n),0,n-1),e=Mathf.Clamp((int)((max.x/G.Size+.5f)*n),0,n-1);
+            int s=Mathf.Clamp((int)((min.y/G.Size+.5f)*n),0,n-1),t=Mathf.Clamp((int)((max.y/G.Size+.5f)*n),0,n-1);
+            int step=Math.Max(1,Math.Max(t-s,e-w)/10);
+            for(int j=s;j<=t;j+=step)for(int i=w;i<=e;i+=step) {
+                byte h=G.Lidar[j*n+i];
+                if(h<3 || h>=254)continue;
+                Vector2 p=new Vector2(((i+.5f)/n-.5f)*G.Size,((j+.5f)/n-.5f)*G.Size);
+                if(!Fits(paths[0],p,.65f))continue;
+                bool voidArea=false;
+                for(int k=1;k<paths.Count;k++)if(Fits(paths[k],p,0)){voidArea=true;break;}
+                if(!voidArea)samples.Add(h);
+            }
+            if(samples.Count<4)return 0;
+            samples.Sort();return samples[(int)(samples.Count*.65f)];
+        }
+        class Equipment:Form {
+            public Equipment(Batch m,Vector3 p):base(m,p){}
+            public void Build() {
+                Box(4.5f,3,0,1.6f,0x90938d);
+                for(int i=-1;i<=1;i+=2)Drum(8,.75f,.75f,1.6f,1.82f,0x484f52,0,i);
+                Beam(V(2,0,1),V(2,4,1),.09f,Steel);
+            }
+        }
+        static bool Fits(List<Vector2> r,Vector2 p,float rad) {
+            bool inside=false;var a=r[r.Count-1];
+            foreach(var b in r) {
+                if((a.y>p.y)!=(b.y>p.y) && p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;
+                var ab=b-a;
+                if((p-Vector2.Lerp(a,b,Vector2.Dot(p-a,ab)/Mathf.Max(.001f,ab.sqrMagnitude))).sqrMagnitude<rad*rad)return false;
+                a=b;
+            }return inside;
+        }
+        static float Width(string c) {
+            switch(c) {
+                case "motorway":return 12;case "trunk":return 11;case "primary":return 12;
+                case "secondary":return 10;case "tertiary":return 8;case "minor":return 6.5f;
+                case "service":return 4;case "track":return 3;case "path":return 2;default:return 0;
+            }
+        }
+        float Surface(Vector2 p,float lift,bool bridge){
+            float raw=G.H(p)+lift;
+            return bridge?G.Deck(p,raw):raw;
+        }
+        void Road(Feature f) {
+            float width=Width(f.Class);
+            if(width==0 || f.Bridge=="tunnel" || f.Level<0 || f.Sub=="steps")return;
+            float rawLift=(f.Bridge=="bridge"?Math.Max(1,f.Level)*5.5f:0)+.22f+width*.012f;
+            Roads.Seed=width<6?0:width>=11?4:2;
+            foreach(var path in f.Paths) {
+                float distance=0;
+                for(int j=1;j<path.Count;j++) {
+                    Vector2 a=path[j-1],b=path[j];if(!Segment(ref a,ref b))continue;
+                    bool deck=G.NearBridge && Traffic.BrooklynLane(G,f,a,b);
+                    float lift=deck?Traffic.BrooklynLift(G,f,a,b):rawLift;
+                    float len=(b-a).magnitude;int parts=Mathf.CeilToInt(len/10);
+                    var dir=(b-a)/len;var side=new Vector2(-dir.y,dir.x)*(width*.5f);
+                    int n=Mathf.CeilToInt(len/3);
+                    for(int i=0;i<=n;i++){
+                        var at=Vector2.Lerp(a,b,(float)i/n);
+                        Circle(at,width*.5f+2.6f,Verge);
+                        Circle(at,width*.5f+.38f,Block);
+                    }
+                    for(int i=0;i<parts;i++) {
+                        Vector2 p=Vector2.Lerp(a,b,(float)i/parts),q=Vector2.Lerp(a,b,(i+1f)/parts);
+                        if(i==0)p-=dir*Math.Min(width*.16f,.86f);
+                        if(i==parts-1)q+=dir*Math.Min(width*.16f,.86f);
+                        if(deck){p=Traffic.BrooklynApproach(G,f,p);q=Traffic.BrooklynApproach(G,f,q);}
+                        if(deck && G.BrooklynPoint((p+q)*.5f,out float bx,out float bz) && Math.Abs(bx)<525 && Math.Abs(bz)<18)continue;
+                        Roads.Face(P(p-side,Surface(p-side,lift,deck)),P(p+side,Surface(p+side,lift,deck)),
+                            P(q+side,Surface(q+side,lift,deck)),P(q-side,Surface(q-side,lift,deck)),
+                            width<3?0xab9f8e:0x45474a,7,1,len/parts,distance);
+                        distance+=len/parts;
+                    }
+                    Routes++;
+                }
+            }
+        }
+        public void Build(List<Feature> data) {
+            if(G.Cover!=null)for(int i=0;i<G.Cover.Length;i++){
+                int type=G.Cover[i];
+                byte flag=type==10||type==95?Forest:type==30?Meadow:type==50?Urban:type==80?Water:(byte)0;
+                if(flag==0)continue;
+                int a=(i&255)*4+(i>>8)*4*Pixels;
+                for(int row=0;row<4;row++,a+=Pixels)
+                    Mask[a]=Mask[a+1]=Mask[a+2]=Mask[a+3]=flag;
+            }
+            if(G.Ortho!=null)for(int i=0;i<Mask.Length;i++){
+                int type=G.Ortho[i];
+                if(type==1)Mask[i]=(byte)((Mask[i]&~(Water|Meadow))|Forest);
+                else if(type==2)Mask[i]=(byte)((Mask[i]&~(Meadow|Forest))|Verge);
+                else if(type==3)Mask[i]=(byte)((Mask[i]&~Forest)|Meadow);
+            }
+            foreach(var f in data) {
+                if(f.Layer=="building") {
+                    if(f.H>=3 && f.H<200 && (f.H!=5 || f.Survey))foreach(var path in f.Paths) {
+                        int i=Cell(path[0]);sums[i]+=f.H;counts[i]++;
+                    }
+                } else if(f.Layer=="transportation")Road(f);
+                else if(f.Layer=="water")Fill(f.Paths,Water);
+                else if(f.Class=="wood" || f.Class=="forest")Fill(f.Paths,Forest);
+                else if(f.Class=="grass" || f.Class=="park" || f.Class=="garden" || f.Class=="meadow" || f.Class=="village_green")Fill(f.Paths,Meadow);
+                else if(f.Class=="residential" || f.Class=="commercial" || f.Class=="industrial" || f.Class=="retail")Fill(f.Paths,Urban);
+                else if(f.Class=="runway" || f.Class=="aerodrome" || f.Class=="pitch" || f.Class=="parking")Fill(f.Paths,Block);
+            }
+            foreach(var f in data)if(f.Layer=="building") {
+                List<List<Vector2>> rings=null;
+                foreach(var path in f.Paths) {
+                    bool outer=Area(path)>0;
+                    if(outer) {
+                        if(rings!=null)Building(f,rings);
+                        rings=null;
+                    }
+                    var clipped=Clip(path);if(clipped.Count<3)continue;
+                    if(outer)rings=new List<List<Vector2>>{clipped};
+                    else if(rings!=null)rings.Add(clipped);
+                }
+                if(rings!=null)Building(f,rings);
+                if(Buildings.V.Count>1900000)throw new InvalidOperationException("District vertex budget");
+            }
+            foreach(var l in localMarks) {
+                var p=G.Local(l.Lat,l.Lon);
+                if(l.Id=="Apple") {
+                    // The courtyard straddles a tile boundary. Keep its mapped trees in both halves.
+                    for(int i=0;i<256;i++) {
+                        float a=i*Mathf.PI/128;
+                        Circle(p+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*212,34,Block);
+                    }
+                    Circle(p,176,Meadow);
+                } else if(l.Id=="White"){
+                    Circle(p,34,Block);
+                    for(int side=-1;side<=1;side+=2){
+                        for(int i=28;i<=75;i+=5)Circle(p+new Vector2(side*i,-1),10,Block);
+                        Circle(p+new Vector2(side*85,-17),33,Block);
+                    }
+                }else if(l==Landmark.Brooklyn || l.Id=="Oculus"){
+                    var axis=new Vector2(Mathf.Cos(l.Angle),Mathf.Sin(l.Angle));
+                    int limit=l==Landmark.Brooklyn?524:43;
+                    for(int x=-limit;x<=limit;x+=6)Circle(p+axis*x,17,Block);
+                }else Circle(p,l.Radius,Block);
+                if((int)Grid.TileX(l.Lon)==G.X && (int)Grid.TileY(l.Lat)==G.Y) {
+                    if(l.Id=="OldNorth" || l.Id=="OldSouth"){
+                        Classic.Tower(Icons,P(p,G.H(p)),l,false);
+                        Classic.Tower(FarIcons,P(p,G.H(p)),l,true);
+                    }else{
+                        Vector3 anchor=P(p,l==Landmark.Brooklyn?0:G.H(p));
+                        new Landmark(Icons,anchor,l,false,Glazing).Build();
+                        new Landmark(FarIcons,anchor,l,true).Build();
+                    }
+                    Special++;
+                }
+            }
+            if(!G.Historic)foreach(var site in Classic.Towers){
+                if((int)Grid.TileX(site.Lon)!=G.X || (int)Grid.TileY(site.Lat)!=G.Y)continue;
+                var p=G.Local(site.Lat,site.Lon);
+                var centre=P(p,G.H(p));
+                new ReflectingPool(Icons,centre,site.Angle,false);
+                new ReflectingPool(FarIcons,centre,site.Angle,true);
+                Circle(p,40,Block);
+            }
+            if(G.Rules!=null)foreach(var rule in G.Rules) {
+                var center=G.Local(rule.Lat,rule.Lon);
+                if(Math.Max(Math.Abs(center.x),Math.Abs(center.y))>half+rule.Radius)continue;
+                int south=Math.Max(0,(int)((center.y-rule.Radius+half)*scale));
+                int north=Math.Min(Pixels-1,(int)((center.y+rule.Radius+half)*scale));
+                for(int row=south;row<=north;row++) {
+                    float dy=(row+.5f)/scale-half-center.y;
+                    float span=Mathf.Sqrt(Mathf.Max(0,rule.Radius*rule.Radius-dy*dy));
+                    int west=Math.Max(0,(int)((center.x-span+half)*scale));
+                    int east=Math.Min(Pixels-1,(int)((center.x+span+half)*scale));
+                    for(int col=west;col<=east;col++) {
+                        int k=row*Pixels+col;
+                        if((Mask[k]&(Water|Block))!=0)continue;
+                        if(rule.Flag==0)Mask[k]|=Block;
+                        else Mask[k]=(byte)((Mask[k]&31)|Meadow|rule.Flag);
+                    }
+                }
+            }
+            Foliage.Scatter(this);
+            Canopy=new Canopy(Plants,G.Size);
+            Flow=new Traffic(G,data);
+            G.Lidar=G.TreePoints=G.Cover=G.Ortho=null;
+        }
+    }
+}

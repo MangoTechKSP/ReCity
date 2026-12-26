@@ -1,0 +1,372 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEditor;
+using UnityEngine.Rendering;
+using ReCity;
+using Grid=ReCity.Grid;
+using Object=UnityEngine.Object;
+
+public static class CityBuild
+{
+    static string root=>Path.GetFullPath(Path.Combine(Application.dataPath,"../.."));
+    static string data=>Path.Combine(root,"GameData/ReCity/PluginData");
+    static string output=>Path.Combine(root,"Checks");
+    static void Require(bool ok,string why){if(!ok)throw new Exception(why);}
+    static byte[] Tile(Grid g){g.ReadLidar(data);return File.ReadAllBytes(Path.Combine(data,"Atlas",g.Id+".rcz"));}
+    static void Filter(ComputeShader filter) {
+        int k=filter.FindKernel("Exclude");
+        var src=new ComputeBuffer(4,32,ComputeBufferType.Append);
+        var dst=new ComputeBuffer(4,32,ComputeBufferType.Append);
+        var count=new ComputeBuffer(1,4,ComputeBufferType.Raw);
+        var mask=new Texture2D(1024,1024,TextureFormat.R8,false,true);
+        var a=new byte[1024*1024];a[512*1024+512]=1;a[512*1024+513]=4;
+        mask.LoadRawTextureData(a);mask.Apply();
+        float[] input=new float[32];input[8]=1;input[16]=2;input[24]=1025;
+        src.SetData(input);src.SetCounterValue(4);
+        filter.SetBuffer(k,"Candidates",src);filter.SetBuffer(k,"Kept",dst);
+        filter.SetBuffer(k,"Counter",count);filter.SetTexture(k,"Mask",mask);
+        filter.SetInt("GroupsX",1);filter.SetInt("Capacity",4);
+        filter.SetMatrix("QuadToTile",Matrix4x4.identity);filter.SetFloat("InverseWidth",1f/1024);
+        for(int i=0;i<3;i++){
+            dst.SetCounterValue(0);ComputeBuffer.CopyCount(src,count,0);
+            filter.SetInt("Replace",i);filter.Dispatch(k,1,1,1);
+            ComputeBuffer.CopyCount(dst,count,0);int[] result=new int[1];count.GetData(result);
+            Debug.Log("ReCity filter mode "+i+" kept "+result[0]);
+            Require(result[0]==3-i,"GPU test failed");
+        }
+        src.Dispose();dst.Dispose();count.Dispose();Object.DestroyImmediate(mask);
+    }
+    static void Validate() {
+        // Run a complete build on the same kind of worker used during flight.
+        var sample=new Grid(13721,6694);
+        byte[] raw=Tile(sample);
+        var worker=System.Threading.Tasks.Task.Run(()=>{
+            sample.Rules=new[]{new Grid.PlantRule{Lat=sample.Lat,Lon=sample.Lon,Radius=1600,Flag=64},
+                new Grid.PlantRule{Lat=sample.Lat,Lon=sample.Lon,Radius=60,Flag=0}};
+            var test=new District(sample);test.Build(Map.Read(raw,sample));return test;
+        }).GetAwaiter().GetResult();
+        Require(worker.Plants.Count>0 && worker.Plants.All(p=>p.Kind==1 && p.Position.magnitude>57),"Rule priority");
+        Require((worker.Zone(Vector2.zero)&(District.Block|District.Water))!=0,"Clear zone");
+        MotionChecks.Test(worker,output);
+        var hole=new District(new Grid(1,1));
+        var footprint=new Feature{Layer="building",H=12};
+        footprint.Paths.Add(new List<Vector2>{new Vector2(-50,50),new Vector2(50,50),new Vector2(50,-50),new Vector2(-50,-50)});
+        footprint.Paths.Add(new List<Vector2>{new Vector2(-20,-20),new Vector2(20,-20),new Vector2(20,20),new Vector2(-20,20)});
+        hole.Build(new List<Feature>{footprint});
+        Require(hole.Zone(Vector2.zero)==0 && hole.Zone(new Vector2(30,0))==District.Block,"Courtyard");
+        Debug.Log("ReCity worker, local rules and courtyard tests passed");
+        int count=0,buildings=0,roads=0,landmarks=0,plants=0,measured=0,estimates=0,max=0;
+        int lidar=0,pins=0,registered=0,covered=0,imageCount=0,ortho=0,extras=0;
+        var csv=new List<string>{"tile,buildings,nyc_heights,estimated,roads,landmarks,trees,triangles,lidar,tree_inventory,registered_drawable,imagery"};
+        foreach(string p in Directory.GetFiles(Path.Combine(data,"Atlas"),"*.rcz")) {
+            var xy=Path.GetFileNameWithoutExtension(p).Split('-');
+            var g=new Grid(int.Parse(xy[0]),int.Parse(xy[1]));
+            var d=new District(g);
+            var bytes=Tile(g);
+            if(g.Ortho!=null)ortho++;
+            if(g.Vision!=null)extras++;
+            if(g.Cover!=null)covered++;
+            int points=g.TreePoints==null?0:g.TreePoints.Length/6;
+            pins+=points;
+            d.Build(Map.Read(bytes,g));registered+=d.Registered;
+            imageCount+=d.Inferred;
+            foreach(var plant in d.Plants)Require((d.Zone(new Vector2(plant.Position.x,plant.Position.z))&17)==0,"Tree in exclusion");
+            foreach(var batch in new[]{d.Buildings,d.Details,d.Icons,d.Roads})
+                foreach(var v in batch.V)Require(v.sqrMagnitude<30000000,"Bad vertex "+p);
+            int tris=d.Buildings.Triangles+d.Roads.Triangles+d.Icons.Triangles+d.Details.Triangles+d.Glazing.Triangles;
+            lidar+=d.Laser;
+            csv.Add(string.Join(",",g.Id,d.Count,d.Measured,d.Estimated,d.Routes,d.Special,d.Plants.Count,tris,d.Laser,points,d.Registered,d.Inferred));
+            max=Math.Max(max,tris);count++;buildings+=d.Count;roads+=d.Routes;measured+=d.Measured;estimates+=d.Estimated;
+            landmarks+=d.Special;plants+=d.Plants.Count;
+            if(count%50==0){GC.Collect();Debug.Log("ReCity checked "+count+" tiles");}
+        }
+        var normal=new Grid(4823,6160);
+        Require(!normal.Historic,"Classic skyline should default to off");
+        foreach(bool retro in new[]{false,true}){
+            var grid=new Grid(4823,6160){Historic=retro};
+            var zone=new District(grid);zone.Build(Map.Read(Tile(grid),grid));
+            int expected=Landmark.All.Count(l=>(!retro || !l.ModernPlaza) && (int)Grid.TileX(l.Lon)==grid.X && (int)Grid.TileY(l.Lat)==grid.Y)+(retro?2:0);
+            Require(zone.Special==expected,"WTC visibility "+retro);
+            Debug.Log("ReCity WTC historical="+retro+" marks "+zone.Special);
+        }
+        var inventory=new List<string>{"id,name,latitude,longitude,height,near,transparent,far"};
+        Require(Landmark.All.Select(t=>t.Id).Distinct().Count()==Landmark.All.Length,"Duplicate landmark ID");
+        foreach(var l in Landmark.All) {
+            var b=new Batch();var pane=new Batch();var far=new Batch();
+            new Landmark(b,Vector3.zero,l,false,pane).Build();
+            new Landmark(far,Vector3.zero,l,true).Build();
+            float h=b.V.Concat(pane.V).Max(v=>v.y);
+            if(Landmark.UsesReducedMeshBudget(l)) {
+                Require(far.Triangles>0 && far.Triangles<=5000 && far.Triangles<=b.Triangles+pane.Triangles,"Far mesh budget "+l.Id);
+                Require(b.Triangles+pane.Triangles<=16000,"Near mesh budget "+l.Id);
+                Require(Math.Abs(far.V.Max(v=>v.y)-l.Height)<1f,"Far height mismatch "+l.Id);
+            }
+            inventory.Add(string.Join(",",l.Id,l.Name,l.Lat,l.Lon,l.Height,b.Triangles+pane.Triangles,pane.Triangles,far.Triangles));
+            Require(Math.Abs(h-l.Height)<1f,"Height mismatch: "+l.Id+" "+h);
+        }
+        File.WriteAllLines(Path.Combine(output,"landmarks.csv"),inventory.ToArray(),System.Text.Encoding.UTF8);
+        Require(landmarks==Landmark.All.Length,"Missing landmark tile "+landmarks);
+        Require(lidar>1000,"Missing London raster heights");
+        Require(buildings>25000 && roads>10000 && plants>1000,"Missing street geometry");
+        File.WriteAllLines(Path.Combine(output,"tiles.csv"),csv.ToArray());
+        string summary="tiles="+count+" buildings="+buildings+" survey="+measured+" estimated="+estimates+" roads="+roads+" landmarks="+landmarks+" trees="+plants+" maxTriangles="+max;
+        Require(covered==count && registered>10000,"Tree data");
+        summary+=" lidar="+lidar+" worldCover="+covered+" treeInventory="+pins+" registeredDrawn="+registered;
+        summary+=" imageryTiles="+extras+" inferredBuildings="+imageCount+" orthophotos="+ortho;
+        Require(imageCount>1200 && count>=535,"Missing extended region data");
+        File.WriteAllText(Path.Combine(output,"summary.txt"),summary);
+        Debug.Log("ReCity "+summary);
+    }
+    static void Draw(Batch b,Material mat,Transform parent,Vector3 offset) {
+        if(b.V.Count==0)return;
+        var obj=new GameObject("District",typeof(MeshFilter),typeof(MeshRenderer));
+        obj.transform.parent=parent;obj.transform.localPosition=offset;
+        obj.GetComponent<MeshFilter>().sharedMesh=b.Upload("Preview");obj.GetComponent<MeshRenderer>().sharedMaterial=mat;
+    }
+    static Material glass,sky,leaf;
+    static Shader probeShader;
+    static void Preview(Material mat,string id,Vector3 eye,Vector3 focus,string suffix="") {
+        var mark=id=="WTCClassic"?Classic.Towers[0]:Landmark.All.First(l=>l.Id==id);
+        var pivot=new GameObject("Test");
+        var g=new Grid((int)Grid.TileX(mark.Lon),(int)Grid.TileY(mark.Lat));
+        for(int x=g.X-1;x<=g.X+1;x++)for(int y=g.Y-1;y<=g.Y+1;y++) {
+            var t=new Grid(x,y){Historic=id=="WTCClassic"};
+            string path=Path.Combine(data,"Atlas",t.Id+".rcz");if(!File.Exists(path))continue;
+            var d=new District(t);d.Build(Map.Read(Tile(t),t));
+            Vector3 offset=-Batch.P(t.Local(mark.Lat,mark.Lon),0);
+            Draw(d.Buildings,mat,pivot.transform,offset);Draw(d.Icons,mat,pivot.transform,offset);
+            Draw(d.Glazing,glass,pivot.transform,offset);
+            Draw(d.Roads,mat,pivot.transform,offset);Draw(d.Details,mat,pivot.transform,offset);
+            var baseObj=new GameObject("Ground",typeof(MeshFilter),typeof(MeshRenderer));
+            baseObj.transform.parent=pivot.transform;baseObj.transform.position=offset;
+            float w=t.Size*.5f+.6f;
+            var plane=new Mesh{vertices=new[]{new Vector3(-w,0,-w),new Vector3(-w,0,w),new Vector3(w,0,w),new Vector3(w,0,-w)},
+                uv=new[]{Vector2.zero,Vector2.up,Vector2.one,Vector2.right},triangles=new[]{0,1,2,0,2,3}};
+            plane.RecalculateNormals();baseObj.GetComponent<MeshFilter>().sharedMesh=plane;
+            var tex=new Texture2D(1024,1024,TextureFormat.RGBA32,true);
+            var col=new Color32[d.Mask.Length];
+            for(int j=0;j<col.Length;j++)col[j]=new Color32((byte)((d.Mask[j]&1)*255),(byte)((d.Mask[j]&6)!=0?255:0),(byte)((d.Mask[j]&16)!=0?255:0),255);
+            tex.SetPixels32(col);tex.Apply();
+            var ground=new Material(Shader.Find("ReCity/PreviewGround"));ground.mainTexture=tex;
+            ground.SetTexture("_Grass",mat.GetTexture("_Lawn"));ground.SetTexture("_Concrete",mat.GetTexture("_Roof"));ground.SetFloat("_Sand",(id=="Khufu" || id=="Burj" || id=="Kingdom" || id=="Bahrain")?1:0);
+            baseObj.GetComponent<Renderer>().sharedMaterial=ground;
+            var trees=new Batch();
+            if((suffix=="-leaves" || suffix=="-oak" || suffix=="-shade" || suffix=="-frost") && x==g.X && y==g.Y){
+                var oak=new Batch();new Foliage(oak).Model(8);
+                var pine=new Batch();new Foliage(pine).Model(9);
+                Debug.Log("ReCity leaf LOD oak "+oak.Triangles+" pine "+pine.Triangles);
+                Require(oak.Triangles>7000 && oak.Triangles<26700 && pine.Triangles<26700,"Specimen tree budget");
+                Draw(oak,leaf,pivot.transform,new Vector3(34,0,55));
+                Draw(pine,leaf,pivot.transform,new Vector3(34,0,43));
+            }
+            foreach(var p in d.Plants){
+                if((p.Position+offset-eye).sqrMagnitude>1600*1600)continue;
+                if((suffix=="-leaves" || suffix=="-oak" || suffix=="-shade" || suffix=="-frost") && (p.Position+offset-new Vector3(40,0,56)).sqrMagnitude<22*22)continue;
+                var f=new Foliage(trees,p.Position,p.Size);
+                float rtDist=(p.Position+offset-eye-Vector3.down*6).sqrMagnitude;
+                f.Model(rtDist<30*30 && p.Kind<2?p.Kind+8:rtDist<110*110?p.Kind:p.Kind+5);
+                if(trees.V.Count>210000){Draw(trees,leaf,pivot.transform,offset);trees=new Batch();}
+            }
+            Draw(trees,leaf,pivot.transform,offset);
+        }
+        var cam=new GameObject("Camera",typeof(Camera)).GetComponent<Camera>();
+        cam.transform.position=eye;cam.transform.LookAt(focus);cam.fieldOfView=47;
+        cam.nearClipPlane=1;cam.farClipPlane=8200;cam.clearFlags=CameraClearFlags.SolidColor;
+        var sun=new GameObject("Sun",typeof(Light)).GetComponent<Light>();
+        sun.type=LightType.Directional;sun.transform.rotation=id=="White"?Quaternion.Euler(39,215,0):Quaternion.Euler(34,-48,0);sun.shadows=LightShadows.Soft;
+        sun.color=new Color(1,.941f,.851f);sun.shadowBias=.03f;sun.shadowNormalBias=.2f;
+        QualitySettings.shadows=ShadowQuality.All;QualitySettings.shadowDistance=id=="White"?210:1900;
+        QualitySettings.shadowResolution=ShadowResolution.VeryHigh;QualitySettings.shadowCascades=4;
+        var rt=RenderTexture.GetTemporary(1440,900,24,RenderTextureFormat.Default,RenderTextureReadWrite.Default,4);cam.targetTexture=rt;
+        RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.fog=true;
+        var probe=new StreetProbe(probeShader,mat,glass);
+        bool snowy=suffix=="-snow" || suffix=="-frost";
+        Texture2D weather=null;
+        for(int i=0;i<2;i++){
+            Vector3 anchor=focus;anchor.y=Mathf.Clamp(focus.y,34,240);
+            for(int face=0;face<6;face++){
+                Require(probe.Begin(anchor,i,i*4,true),"Reflection unavailable");
+                foreach(var mf in pivot.GetComponentsInChildren<MeshFilter>()){
+                    if(mf.GetComponent<MeshRenderer>().sharedMaterial==mat)
+                        probe.Add(mf.sharedMesh,mf.transform.position);
+                }
+                Require(probe.End(i*4)==(face==5),"Incomplete cube");
+            }
+            mat.SetFloat("_Night",i);glass.SetFloat("_Night",i);leaf.SetFloat("_Night",i);
+            RenderSettings.skybox=sky;cam.clearFlags=i==0?CameraClearFlags.Skybox:CameraClearFlags.SolidColor;
+            RenderSettings.ambientLight=i==0?new Color(.55f,.61f,.66f):new Color(.09f,.12f,.17f);
+            cam.backgroundColor=RenderSettings.fogColor=i==0?new Color(.68f,.78f,.86f):new Color(.022f,.045f,.095f);
+            RenderSettings.fogMode=FogMode.ExponentialSquared;RenderSettings.fogDensity=.00049f;
+            sun.intensity=i==0?.94f:.08f;
+            if(i==0 && snowy){
+                bool remote=suffix=="-frost";
+                weather=new Texture2D(8,8,TextureFormat.RGBA32,false,true){wrapMode=TextureWrapMode.Clamp};
+                var maps=new SnowMaps{Eye=remote?eye+Vector3.back*42000:eye,
+                    RadiusKm=new Vector3(0,6371,0),Rotation=Matrix4x4.Rotate(Quaternion.AngleAxis(-90,Vector3.forward)),
+                    East=new Vector4(1f/96,0,0,.3125f),North=new Vector4(0,0,1f/96,.6875f),
+                    Chart=weather,Sheet=weather};
+                // Opposite channels are dry. The far camera must switch from the
+                // chart to the global atlas, and the near one must use blue.
+                Func<float,Color32[]> sample=amount=>{
+                    // The dry centre catches an incorrect projection. Only the
+                    // requested chart cell or rotated atlas edge contains snow.
+                    var pixels=new Color[64];
+                    for(int j=0;j<64;j++)pixels[j]=Color.green;
+                    if(remote)pixels[31]=pixels[39]=new Color(amount,1,0,1);
+                    else pixels[42]=new Color(0,1,amount,1);
+                    weather.SetPixels(pixels);weather.Apply();
+                    SnowMaps state=amount<0?new SnowMaps():maps;
+                    state.Apply(mat);state.Apply(leaf);
+                    cam.Render();RenderTexture.active=rt;
+                    var snap=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+                    snap.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);snap.Apply();
+                    var result=snap.GetPixels32();Object.DestroyImmediate(snap);return result;
+                };
+                var clear=sample(-1);var bare=sample(0);var thin=sample(.210f);
+                sample(.355f);var thaw=sample(-1);var deep=sample(.355f);
+                int light=0,full=0,rest=0;
+                for(int j=0;j<deep.Length;j++){
+                    if(thin[j].b-clear[j].b>16)light++;
+                    if(deep[j].b-clear[j].b>16)full++;
+                    if(Math.Abs(thaw[j].b-clear[j].b)>5 || Math.Abs(bare[j].b-clear[j].b)>5)rest++;
+                }
+                Debug.Log("ReCity snow "+suffix+" pixels "+light+" / "+full+" residual "+rest);
+                Require(full>1000 && light>100 && full>light && rest<200,"Snow depth or melt check "+suffix);
+                // Keep the deep chart bound for the saved day and night frames.
+                // Editor ground is a stand-in for ReAtmo's own terrain pass.
+                foreach(var r in pivot.GetComponentsInChildren<MeshRenderer>())
+                    if(r.name=="Ground")r.sharedMaterial.SetFloat("_Winter",1);
+            }
+            cam.Render();RenderTexture.active=rt;
+            var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+            image.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);image.Apply();
+            File.WriteAllBytes(Path.Combine(output,id+suffix+(i==0?"-day":"-night")+".png"),image.EncodeToPNG());
+            if((suffix=="-oak" || suffix=="-shade") && i==0){
+                var lit=image.GetPixels32();
+                sun.shadows=LightShadows.None;cam.Render();RenderTexture.active=rt;
+                image.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);image.Apply();
+                var flat=image.GetPixels32();int shade=0;
+                for(int x=0;x<flat.Length;x++)if(flat[x].g-lit[x].g>12)shade++;
+                Debug.Log("ReCity shadow comparison "+shade+" shaded pixels");
+                Require(shade>1000,"Shadow pass missing");
+                sun.shadows=LightShadows.Soft;
+            }
+            Object.DestroyImmediate(image);RenderTexture.active=null;
+        }
+        if(weather){
+            new SnowMaps().Apply(mat);new SnowMaps().Apply(leaf);
+            Object.DestroyImmediate(weather);
+        }
+        probe.Dispose();
+        cam.targetTexture=null;RenderTexture.ReleaseTemporary(rt);
+        Object.DestroyImmediate(cam.gameObject);Object.DestroyImmediate(sun.gameObject);
+        Object.DestroyImmediate(pivot);EditorUtility.UnloadUnusedAssetsImmediate();
+    }
+    public static void Run() {Build(false);}
+    public static void RecheckCanopy(){Build(true);}
+    static void Build(bool canopyOnly) {
+        Directory.CreateDirectory("Build");Directory.CreateDirectory(output);
+        LeafBaker.Run();
+        string[] images=Directory.GetFiles("Assets/Materials","*.png").Select(p=>p.Replace('\\','/')).ToArray();
+        foreach(var p in images){
+            var imp=(TextureImporter)AssetImporter.GetAtPath(p);
+            if(p.Contains("Twigs")){imp.sRGBTexture=false;imp.textureCompression=TextureImporterCompression.CompressedHQ;}
+            imp.mipmapEnabled=true;imp.anisoLevel=4;imp.maxTextureSize=p.Contains("Skyline")?2048:1024;
+            imp.wrapMode=p.Contains("Tree")?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            imp.alphaIsTransparency=p.Contains("Tree") || p.Contains("Twigs");imp.SaveAndReimport();
+        }
+        var config=new AssetBundleBuild{assetBundleName="recity.bundle",assetNames=new[]{"Assets/City.shader","Assets/Probe.shader","Assets/SkyHistory.shader","Assets/Glass.shader","Assets/Foliage.shader","Assets/Transport.shader","Assets/Filter.compute","Assets/Dust.shader","Assets/Cascade.shader"}.Concat(images).ToArray()};
+        foreach(string p in config.assetNames.Where(s=>s.EndsWith(".shader"))){
+            var source=AssetDatabase.LoadAssetAtPath<Shader>(p);
+            foreach(var msg in ShaderUtil.GetShaderMessages(source)) Debug.Log("ReCity diagnostic "+p+" "+msg.message);
+            bool hasError=ShaderUtil.ShaderHasError(source);
+            if(hasError)foreach(var msg in ShaderUtil.GetShaderMessages(source)) Debug.LogError(p+" "+msg.line+" "+msg.message);
+            Require(!hasError,"Shader error "+p);
+        }
+        Require(BuildPipeline.BuildAssetBundles("Build",new[]{config},BuildAssetBundleOptions.ForceRebuildAssetBundle|BuildAssetBundleOptions.ChunkBasedCompression|BuildAssetBundleOptions.StrictMode,BuildTarget.StandaloneWindows64)!=null,"Bundle build");
+        var ab=AssetBundle.LoadFromFile(Path.GetFullPath("Build/recity.bundle"));
+        var skyHistoryShader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/SkyHistory");
+        probeShader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Probe");
+        var filter=ab.LoadAllAssets<ComputeShader>()[0];
+        var shader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/City");
+        Require(shader.isSupported && SystemInfo.supportsComputeShaders,"GPU unsupported");
+        Filter(filter);
+        KscVegetationTest.Run(filter);
+        var mat=new Material(shader){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
+        var fleet=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Transport")){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
+        Require(mat.GetTag("ReCityShader",false)=="City" && fleet.GetTag("ReCityShader",false)=="Fleet" && fleet.shader.isSupported,"Unexpected shader fallback");
+        glass=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Glass")){hideFlags=HideFlags.HideAndDontSave};
+        leaf=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Foliage")){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
+        Require(leaf.shader.isSupported && glass.shader.isSupported && SystemInfo.supportsInstancing,"Rendering features");
+        sky=new Material(Shader.Find("ReCity/PreviewSky")){hideFlags=HideFlags.HideAndDontSave};
+        foreach(var tex in ab.LoadAllAssets<Texture2D>()){
+            if(mat.HasProperty("_"+tex.name))mat.SetTexture("_"+tex.name,tex);
+            if(tex.name=="Twigs")leaf.SetTexture("_Twigs",tex);
+            if(tex.name=="Tree")leaf.SetTexture("_Tree",tex);
+            if(tex.name=="Skyline"){glass.SetTexture("_Skyline",tex);sky.SetTexture("_Skyline",tex);fleet.SetTexture("_Skyline",tex);}
+        }
+        Require(mat.GetTexture("_Tree") && mat.GetTexture("_Curtain") && mat.GetTexture("_Skyline"),"Missing materials");
+        Require(leaf.GetTag("ReCityShader",false)=="Canopy","Missing canopy");
+        SkyCheck.Run(skyHistoryShader,mat,glass,sky);
+        EffectsCheck.Run(ab,mat,sky,output);
+        TimberCheck.Run(leaf,sky,output);
+        Preview(mat,"White",new Vector3(57,24,76),new Vector3(0,9,0));
+        Preview(mat,"White",new Vector3(57,24,76),new Vector3(0,9,0),"-snow");
+        Preview(mat,"White",new Vector3(51,2.8f,60),new Vector3(34,6.05f,55),"-frost");
+        Preview(mat,"White",new Vector3(53,18,64),new Vector3(30,1.2f,50),"-shade");
+        Preview(mat,"White",new Vector3(51,2.8f,60),new Vector3(34,6.05f,55),"-oak");
+        Preview(mat,"White",new Vector3(42,4.45f,58),new Vector3(35,5.34f,55),"-leaves");
+        if(canopyOnly){
+            var g=new Grid(13721,6694);var district=new District(g);
+            district.Build(Map.Read(Tile(g),g));
+            MotionChecks.Test(district,output);
+            MotionChecks.Film(mat,leaf,sky,fleet,Path.Combine(root,".work","frames"));
+            Require(!ShaderUtil.ShaderHasError(leaf.shader) && mat.shader.passCount>1,"Canopy shader checks");
+            File.Copy("Build/recity.bundle",Path.Combine(data,"recity.bundle"),true);
+            Debug.Log("ReCity CANOPY PASSED");
+            return;
+        }
+        Preview(mat,"Vanderbilt",new Vector3(477,354,-461),new Vector3(-19,180,46));
+        Preview(mat,"Liberty",new Vector3(98,57,-131),new Vector3(0,55,0));
+        Preview(mat,"BrooklynBridge",new Vector3(147,101,343),new Vector3(-46,38,39));
+        Preview(mat,"Oculus",new Vector3(-103,72,-106),new Vector3(0,17,0));
+        Preview(mat,"CentralPark",new Vector3(316,318,762),new Vector3(0,218,0));
+        Preview(mat,"WTC",new Vector3(-810,446,-230),new Vector3(0,229,-65));
+        Preview(mat,"WTC",new Vector3(-120,110,-171),new Vector3(30,32,-84),"-plaza");
+        Preview(mat,"WTCClassic",new Vector3(-120,110,-171),new Vector3(30,32,-84),"-plaza");
+        Preview(mat,"Shanghai",new Vector3(79,659,-79),new Vector3(0,598,0),"-top");
+        Preview(mat,"SWFC",new Vector3(113,514,-92),new Vector3(0,460,0),"-top");
+        Preview(mat,"WTCClassic",new Vector3(-810,446,-230),new Vector3(0,229,-65));
+        Preview(mat,"BeijingNest",new Vector3(310,198,-304),new Vector3(0,18,0));
+        Preview(mat,"Wembley",new Vector3(261,203,-350),new Vector3(0,55,0));
+        Preview(mat,"Maracana",new Vector3(250,239,292),new Vector3(0,16,0));
+        Preview(mat,"Sail",new Vector3(-393,208,-213),new Vector3(0,143,0));
+        Preview(mat,"Atomium",new Vector3(-90,80,-149),new Vector3(0,45,0));
+        Preview(mat,"Apple",new Vector3(365,306,-522),new Vector3(0,10,0));
+        Preview(mat,"Apple",new Vector3(105,13,-253),new Vector3(48,11,-229),"-glass");
+        Preview(mat,"Shanghai",new Vector3(545,396,-939),new Vector3(-58,213,75));
+        Preview(mat,"Eiffel",new Vector3(-472,180,-138),new Vector3(0,155,0));
+        Preview(mat,"Burj",new Vector3(721,485,-959),new Vector3(0,392,0));
+        Preview(mat,"Kingdom",new Vector3(162,189,-426),new Vector3(0,145,0));
+        Preview(mat,"Bahrain",new Vector3(-174,145,-336),new Vector3(0,116,0));
+        Preview(mat,"Sagrada",new Vector3(210,127,-145),new Vector3(0,76,0));
+        Preview(mat,"Pisa",new Vector3(53,38,-71),new Vector3(0,26,0));
+        Preview(mat,"LotusTemple",new Vector3(81,43,-85),new Vector3(0,13,0));
+        Preview(mat,"CCTV",new Vector3(249,211,257),new Vector3(0,103,0));
+        Preview(mat,"ChinaZun",new Vector3(483,515,667),new Vector3(0,234,0));
+        Preview(mat,"Kuwait",new Vector3(218,104,-193),new Vector3(0,87,0));
+        Preview(mat,"USCapitol",new Vector3(-198,109,-194),new Vector3(0,29,0));
+        Preview(mat,"Kukulkan",new Vector3(66,43,-71),new Vector3(0,12,0));
+        Preview(mat,"Khufu",new Vector3(400,355,350),new Vector3(-160,35,-165));
+        Preview(mat,"Shard",new Vector3(-250,145,420),new Vector3(0,138,0));
+        Preview(mat,"ESB",new Vector3(-494,387,500),new Vector3(0,193,0));
+        MotionChecks.Film(mat,leaf,sky,fleet,Path.Combine(root,".work","frames"));
+        Validate();
+        Require(!ShaderUtil.ShaderHasError(shader) && !ShaderUtil.ShaderHasError(leaf.shader) && !ShaderUtil.ShaderHasError(glass.shader),"Shader diagnostic");
+        File.Copy("Build/recity.bundle",Path.Combine(data,"recity.bundle"),true);
+        Debug.Log("ReCity CHECKS PASSED");
+    }
+}

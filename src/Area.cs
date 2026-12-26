@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object=UnityEngine.Object;
+
+namespace ReCity
+{
+    internal sealed class Area:IDisposable
+    {
+        public readonly Grid G;
+        public readonly GameObject Root;
+        public readonly Texture2D Mask;
+        public readonly Canopy Canopy;
+        public readonly Traffic Flow;
+        public readonly Housing Housing;
+        public readonly int Inferred;
+        public readonly HashSet<int> Destroyed=new HashSet<int>();
+        public readonly List<Mesh> Fragments=new List<Mesh>();
+        public GameObject Ruins;
+        Texture2D missing;
+        byte[] hidden;
+        public readonly int Buildings,Routes,Landmarks,Estimated,Survey,Laser;
+        public readonly byte[] Flags;
+        readonly List<Mesh> meshes=new List<Mesh>();
+        readonly MeshRenderer roads,boxes,detail,marks,farMarks,windows;
+        bool closeUp;
+        readonly Material mat;
+        public Area(District d,Material shared,Material glass,CelestialBody body) {
+            G=d.G;Buildings=d.Count;Routes=d.Routes;Landmarks=d.Special;Canopy=d.Canopy;Flow=d.Flow;Estimated=d.Estimated;Survey=d.Measured;
+            Flags=d.Mask;mat=shared;Laser=d.Laser;
+            Housing=d.Housing;Inferred=d.Inferred;
+            Root=new GameObject("ReCity "+G.Id);
+            Root.layer=15;
+            Rebase(body);
+            try {
+                Mask=new Texture2D(1024,1024,TextureFormat.R8,false,true){name="ReCity zones "+G.Id,filterMode=FilterMode.Point};
+                Mask.LoadRawTextureData(Flags);Mask.Apply(false,true);
+                marks=Create(d.Icons,"Landmarks");roads=Create(d.Roads,"Roads");
+                farMarks=Create(d.FarIcons,"Distant landmarks");
+                windows=Create(d.Glazing,"Glazing");
+                if(windows){windows.sharedMaterial=glass;windows.shadowCastingMode=ShadowCastingMode.Off;}
+                boxes=Create(d.Buildings,"City");detail=Create(d.Details,"Roofs");
+            } catch {Dispose();throw;}
+        }
+        MeshRenderer Create(Batch b,string label) {
+            if(b.V.Count==0)return null;
+            var go=new GameObject(label,typeof(MeshFilter),typeof(MeshRenderer)){layer=15};
+            go.transform.SetParent(Root.transform,false);
+            var mesh=b.Upload("ReCity "+label);meshes.Add(mesh);
+            go.GetComponent<MeshFilter>().sharedMesh=mesh;
+            var r=go.GetComponent<MeshRenderer>();r.sharedMaterial=mat;
+            r.receiveShadows=true;
+            r.shadowCastingMode=label=="Roads"?ShadowCastingMode.Off:ShadowCastingMode.On;
+            r.lightProbeUsage=LightProbeUsage.Off;r.reflectionProbeUsage=ReflectionProbeUsage.Off;
+            return r;
+        }
+        public void Reflect(StreetProbe probe,Vector3 offset){
+            if(boxes && boxes.enabled)probe.Add(boxes.GetComponent<MeshFilter>().sharedMesh,offset,missing);
+            if(farMarks)probe.Add(farMarks.GetComponent<MeshFilter>().sharedMesh,offset);
+        }
+        public void Mark(int id){
+            if(!missing){
+                missing=new Texture2D(256,256,TextureFormat.R8,false,true){filterMode=FilterMode.Point};
+                hidden=new byte[65536];
+                var props=new MaterialPropertyBlock();props.SetFloat("_HasDamage",1);props.SetTexture("_Missing",missing);
+                if(boxes)boxes.SetPropertyBlock(props);if(detail)detail.SetPropertyBlock(props);
+                Ruins=new GameObject("ReCity local damage"){layer=15};Ruins.transform.SetParent(Root.transform,false);
+            }
+            hidden[id]=255;missing.LoadRawTextureData(hidden);missing.Apply(false,false);
+        }
+        public void Repair(){
+            if(boxes)boxes.SetPropertyBlock(null);if(detail)detail.SetPropertyBlock(null);
+            if(Ruins){Ruins.SetActive(false);Object.Destroy(Ruins);}
+            if(missing)Object.Destroy(missing);missing=null;hidden=null;
+            foreach(var m in Fragments)if(m)Object.Destroy(m);
+            Fragments.Clear();Destroyed.Clear();
+        }
+        public void Rebase(CelestialBody b) {
+            Vector3d up=b.GetSurfaceNVector(G.Lat,G.Lon);
+            Vector3d north=b.GetSurfaceNVector(G.Lat+.001,G.Lon)-up;
+            Root.transform.SetPositionAndRotation((Vector3)b.GetWorldSurfacePosition(G.Lat,G.Lon,0),
+                Quaternion.LookRotation((Vector3)north.normalized,(Vector3)up));
+        }
+        public void Visible(bool show,bool showRoads,bool showBlocks,ViewCone view,bool lite) {
+            if(Root.activeSelf!=show)Root.SetActive(show);
+            if(!show)return;
+            if(Ruins && Ruins.activeSelf!=showBlocks)Ruins.SetActive(showBlocks);
+            float dist=(view.Focus-Root.transform.position).magnitude;
+            if(roads && roads.enabled!=showRoads)roads.enabled=showRoads;
+            if(boxes) {
+                if(boxes.enabled!=showBlocks)boxes.enabled=showBlocks;
+                var cast=!lite || dist<1200?ShadowCastingMode.On:ShadowCastingMode.Off;
+                if(boxes.shadowCastingMode!=cast)boxes.shadowCastingMode=cast;
+            }
+            if(marks) {
+                float limit=(closeUp?2280f:2150f)*view.Zoom;
+                bool near=closeUp=marks.bounds.SqrDistance(view.Origin)<limit*limit;
+                if(marks.enabled!=near)marks.enabled=near;
+                if(farMarks && farMarks.enabled==near)farMarks.enabled=!near;
+                if(windows && windows.enabled!=near)windows.enabled=near;
+            }
+            if(detail)detail.enabled=showBlocks && dist<(lite?900:1900);
+        }
+        public void Dispose() {
+            Repair();
+            if(Root){Root.SetActive(false);Object.Destroy(Root);}
+            foreach(var mesh in meshes)Object.Destroy(mesh);
+            if(Mask)Object.Destroy(Mask);
+        }
+    }
+    internal sealed class Grove:IDisposable
+    {
+        readonly Material mat;
+        readonly Mesh[] models=new Mesh[14];
+        readonly Matrix4x4[][] draws=new Matrix4x4[14][];
+        readonly int[] counts=new int[14];
+        readonly int[] triangles=new int[14];
+        const int CloseLimit=3;
+        readonly Matrix4x4[] crowns=new Matrix4x4[CloseLimit];
+        readonly int[] types=new int[CloseLimit];
+        readonly float[] distances=new float[CloseLimit];
+        readonly Matrix4x4[][] shade={new Matrix4x4[60],new Matrix4x4[60],new Matrix4x4[60]};
+        readonly int[] shaded=new int[3];
+        int selected;
+        public int Specimens=>selected;
+        public int ShadowTrees{get;private set;}
+        const int Limit=1023;
+        public int Trees,Grass,Near,GroupsSkipped,DrawCalls,Faces;
+        public Grove(Material material) {
+            mat=material;
+            for(int i=0;i<models.Length;i++){
+                var b=i<10?new Batch():Timber.Model(i-10);
+                if(i<10)new Foliage(b).Model(i);
+                triangles[i]=b.Triangles;
+                models[i]=b.Upload("ReCity plant "+i);draws[i]=new Matrix4x4[Limit];
+            }
+        }
+        void Flush(int i) {
+            if(counts[i]==0)return;
+            DrawCalls++;Faces+=counts[i]*triangles[i];
+            Graphics.DrawMeshInstanced(models[i],0,mat,draws[i],counts[i],null,
+                (i<3 || i>=8)?ShadowCastingMode.On:ShadowCastingMode.Off,true,15,null,LightProbeUsage.Off,null);
+            counts[i]=0;
+        }
+        void Put(int i,Vector3 p,float yaw,float scale,Matrix4x4 world) {
+            draws[i][counts[i]++]=world*Matrix4x4.TRS(p,Quaternion.AngleAxis(yaw,Vector3.up),Vector3.one*scale);
+            if(counts[i]==Limit)Flush(i);
+        }
+        static uint Mix(uint x) { unchecked {x=(x^(x>>16))*0x7feb352du;x=(x^(x>>15))*0x846ca68bu;return x^(x>>16);} }
+        void Queue(int id,Matrix4x4 model){
+            draws[id][counts[id]++]=model;
+            if(counts[id]==Limit)Flush(id);
+        }
+        void Nearest(int id,Matrix4x4 model,float d,int max){
+            if(selected<max){
+                types[selected]=id;crowns[selected]=model;distances[selected++]=d;return;
+            }
+            int worst=0;
+            for(int i=1;i<max;i++)if(distances[i]>distances[worst])worst=i;
+            if(d>=distances[worst]){Queue(id,model);return;}
+            Queue(types[worst],crowns[worst]);types[worst]=id;crowns[worst]=model;distances[worst]=d;
+        }
+        public void Draw(List<Area> areas,ViewCone view,bool lite,Vector3 sun,VegetationBridge.Site site,CelestialBody earth) {
+            Trees=Grass=Near=GroupsSkipped=DrawCalls=Faces=0;
+            selected=ShadowTrees=0;
+            int shadowBudget=lite?12:60;
+            float specimen=(lite?15:30)*view.Zoom;
+            float shadowRange=lite?78:205;
+            if(!SystemInfo.supportsInstancing || !view.Near(view.Focus,5300))return;
+            float limit=lite?920:1640,tuft=lite?32:55;
+            int reach=lite?12:19;
+            foreach(var a in areas) {
+                var root=a.Root.transform;
+                Vector3 cam=root.InverseTransformPoint(view.Focus);
+                var g=a.G;float half=g.Size*.5f;
+                if(Mathf.Max(Mathf.Abs(cam.x),Mathf.Abs(cam.z))>half+limit+20)continue;
+                var world=root.localToWorldMatrix;
+                var light=root.InverseTransformDirection(sun);
+                bool edgeLight=light.y>.045f;
+                var slope=new Vector3(-light.x,0,-light.z)/Mathf.Max(.15f,light.y);
+                var ksc=site.Enabled?root.InverseTransformPoint(site.Centre(earth)):Vector3.zero;
+                bool nearKsc=site.Enabled && Mathf.Abs(ksc.y)<12000 && Mathf.Max(Mathf.Abs(ksc.x),Mathf.Abs(ksc.z))<=half+site.Radius+40;
+                foreach(var cluster in a.Canopy.Groups) {
+                    float cutoff=limit+cluster.Radius;
+                    float d2=(cluster.Centre-cam).sqrMagnitude;
+                    if(d2>cutoff*cutoff){GroupsSkipped++;continue;}
+                    bool cast=edgeLight && ShadowTrees<shadowBudget && d2<(shadowRange+cluster.Radius)*(shadowRange+cluster.Radius);
+                    if(!view.Contains(world.MultiplyPoint3x4(cluster.Centre),cluster.Radius+(cast?78:0))){GroupsSkipped++;continue;}
+                    foreach(var tree in cluster.Items){
+                        if(nearKsc && site.Excludes(ksc,tree.Centre,tree.Local.m11*(tree.Type==0?10:6)))continue;
+                        if(cluster.Broken!=null && cluster.Broken.TryGetValue(tree.Centre,out var snap)){
+                            float radius=TreeContacts.Range(lite);
+                            Vector3 pos=world.MultiplyPoint3x4(tree.Centre);
+                            if((view.Origin-pos).sqrMagnitude<=radius*radius && view.Contains(pos,18*tree.Local.m11)){
+                                Queue(13,world*tree.Local);
+                                Queue(10+tree.Type,world*snap.Pose(tree.Local,Time.time));
+                                Trees++;Near++;
+                            }
+                            continue;
+                        }
+                        if(lite && (tree.Centre-cam).sqrMagnitude>tree.Range*tree.Range*.31f)continue;
+                        int id=Canopy.Lod(tree,world,cam,view);
+                        if(id<0){
+                            if(!cast || ShadowTrees>=shadowBudget || (tree.Centre-cam).sqrMagnitude>shadowRange*shadowRange)continue;
+                            float centerHeight=tree.Local.m11*6;
+                            // A shadow may reach into the frame even when the crown is outside.
+                            var foot=tree.Centre+centerHeight*(slope-Vector3.up);
+                            if(!view.Contains(world.MultiplyPoint3x4(foot),8+centerHeight*.5f*slope.magnitude))continue;
+                            shade[tree.Type][shaded[tree.Type]++]=world*tree.Local;ShadowTrees++;
+                            continue;
+                        }
+                        if(id<3 && lite && !view.Near(world.MultiplyPoint3x4(tree.Centre),63))id+=5;
+                        if(id<3)Near++;
+                        Trees++;
+                        var model=world*tree.Local;
+                        if(id<2 && (tree.Centre-cam).sqrMagnitude<55*55){
+                            float d=(world.MultiplyPoint3x4(tree.Centre)-view.Origin).sqrMagnitude;
+                            if(d<specimen*specimen){Nearest(id,model,d,lite?1:CloseLimit);continue;}
+                        }
+                        Queue(id,model);
+                    }
+                }
+                if(Mathf.Max(Mathf.Abs(cam.x),Mathf.Abs(cam.z))>half+57 || Mathf.Abs(cam.y-g.H(new Vector2(cam.x,cam.z)))>57 ||
+                    (view.Focus-view.Origin).sqrMagnitude>1 && !view.Near(view.Focus,82))continue;
+                int u=(int)(cam.x/3),v=(int)(cam.z/3);
+                for(int x=u-reach;x<=u+reach;x++)for(int z=v-reach;z<=v+reach;z++) {
+                    uint n=Mix(unchecked((uint)(x*731523+z*374761393+g.X)));
+                    Vector2 p=new Vector2(x*3+(n&255)*.009f,z*3+((n>>8)&255)*.009f);
+                    int i=(int)((p.x/g.Size+.5f)*1024),j=(int)((p.y/g.Size+.5f)*1024);
+                    if(i<1||i>1022||j<1||j>1022)continue;
+                    int f=a.Flags[j*1024+i];
+                    if((f&145)!=0 || (f&6)==0)continue;
+                    float h=g.H(p);
+                    if(h<=0)continue;
+                    var point=Batch.P(p,h-.055f);
+                    float d=(cam-point).sqrMagnitude;if(d>tuft*tuft || !view.Contains(world.MultiplyPoint3x4(point),2))continue;
+                    float fade=Mathf.Clamp01((tuft-Mathf.Sqrt(d))/14);
+                    int id=n%41==0?4:3;
+                    Grass++;
+                    Put(id,point,n%360,fade*(.7f+((n>>16)&255)*.0035f),world);
+                }
+            }
+            for(int i=0;i<selected;i++)Queue(types[i]+8,crowns[i]);
+            for(int i=0;i<3;i++)if(shaded[i]>0){
+                DrawCalls++;Faces+=shaded[i]*triangles[i];
+                Graphics.DrawMeshInstanced(models[i],0,mat,shade[i],shaded[i],null,ShadowCastingMode.ShadowsOnly,false,15,null,LightProbeUsage.Off,null);
+                shaded[i]=0;
+            }
+            for(int i=0;i<models.Length;i++)Flush(i);
+        }
+        public void Dispose(){foreach(var m in models)Object.Destroy(m);}
+    }
+}

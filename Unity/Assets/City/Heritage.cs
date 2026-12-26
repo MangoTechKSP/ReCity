@@ -1,0 +1,212 @@
+using UnityEngine;
+
+namespace ReCity
+{
+    public sealed partial class Landmark
+    {
+        void Heritage() {
+            switch(l.Id) {
+                case "White": WhiteHouse();break;
+                case "Khufu":case "Khafre":case "Menkaure": Pyramid();break;
+                case "ESB":case "Chrysler": Deco();break;
+                case "WTC": FreedomTower();break;
+                case "VAB": Hangar();break;
+                case "Obelisk":
+                    Loft(Rect(16.8f,16.8f,-5),Rect(10.5f,10.5f,152),Pale);
+                    Loft(Rect(10.5f,10.5f,152),Rect(.1f,.1f,169.3f),White);break;
+                case "Clock": Clock();break;
+                case "Taj": Taj();break;
+                case "Colosseum": Arena();break;
+                case "Opera": Shells();break;
+                case "Gate": Gate();break;
+                case "Basil": Basil();break;
+                default:throw new System.InvalidOperationException(l.Id);
+            }
+        }
+        void Lattice(bool tokyo) {
+            float[] ys={-4,14,31,54,70,91,115,150,192,233,273,287};
+            float[] rs={54,48,40,32,27,22,17,13,9,6,4,3};
+            int brown=tokyo?0xca4d32:0x896344;
+            for(int s=0;s<4;s++) {
+                float angle=s*1.570796f;
+                for(int k=1;k<ys.Length;k++) {
+                    float a=rs[k-1]*(tokyo?.76f:1),b=rs[k]*(tokyo?.76f:1);
+                    float y=ys[k-1],z=ys[k],ra=.14f*a+.35f,rb=.14f*b+.35f;
+                    int colour=tokyo && k%3==0?White:brown;
+                    for(int j=0;j<4;j++) {
+                        float phi=j*1.570796f;
+                        var o=V(a,y,a);var p=V(b,z,b);
+                        var u=Rotate(o+Rotate(V(ra,0,ra),phi),angle);
+                        var v=Rotate(o+Rotate(V(-ra,0,ra),phi),angle);
+                        var w=Rotate(p+Rotate(V(rb,0,rb),phi),angle);
+                        var t=Rotate(p+Rotate(V(-rb,0,rb),phi),angle);
+                        Beam(u,w,ra*.115f+.24f,colour,j==0?5:0);
+                        Beam(u,v,.34f,colour);
+                        int divisions=k>5?5:3;
+                        for(int n=0;n<divisions;n++) {
+                            float lo=(float)n/divisions,hi=(n+1f)/divisions;
+                            Beam(Vector3.Lerp(u,w,lo),Vector3.Lerp(v,t,hi),.2f,colour,0,3);
+                            Beam(Vector3.Lerp(v,t,lo),Vector3.Lerp(u,w,hi),.2f,colour,0,3);
+                        }
+                    }
+                    if(k>5 || tokyo) {
+                        Beam(Rotate(V(a,y,a),angle),Rotate(V(-b,z,b),angle),.44f,colour);
+                        Beam(Rotate(V(-a,y,a),angle),Rotate(V(b,z,b),angle),.44f,colour);
+                        Beam(Rotate(V(-b,z,b),angle),Rotate(V(b,z,b),angle),.55f,colour);
+                    }
+                }
+                if(!tokyo)for(int j=0;j<20;j++) {
+                    float a=j*Mathf.PI/20,b=(j+1)*Mathf.PI/20;
+                    var p=V(41*Mathf.Cos(a),8+41*Mathf.Sin(a),44-11*Mathf.Sin(a));
+                    var q=V(41*Mathf.Cos(b),8+41*Mathf.Sin(b),44-11*Mathf.Sin(b));
+                    Beam(Rotate(p,angle),Rotate(q,angle),1.3f,brown,5);
+                    if(j>2 && j<18)Beam(Rotate(p,angle),Rotate(V(p.x,55,32),angle),.45f,brown);
+                }
+            }
+            if(tokyo) {
+                Box(39,39,141,154,White,3);Drum(12,9,9,245,254,White,3);
+                for(int i=0;i<7;i++)Drum(8,2.5f-i*.3f,2.2f-i*.3f,277+8*i,285+8*i,i%2==0?brown:White,5);
+            } else {
+                Box(71,71,53,58,brown,2);Box(42,42,111,116,brown,2);Box(17,17,273,280,Gold,2);
+                Box(72,72,57,58,Gold,5);Box(43,43,115,116,Gold,5);Spire(285,330,2);
+            }
+        }
+        void Pyramid() {
+            float w=l.Id=="Khufu"?230.3f:l.Id=="Khafre"?215.3f:104.6f;
+            float cap=l.Id=="Khufu"?10:2;
+            int steps=(int)(l.Height/1.5f);
+            for(int i=0;i<steps;i++) {
+                float a=(float)i/steps,b=(i+1f)/steps;
+                float size=Mathf.Lerp(w,cap,a),top=Mathf.Lerp(w,cap,b);
+                bool casing=l.Id=="Khafre" && a>.79f;
+                int sand=casing?0xe2cf9e:(i%5==0?0xb79465:0xc7a575);
+                var low=Rect(size,size,i==0?-10:a*l.Height);
+                var high=Rect(casing?top:size,casing?top:size,b*l.Height);
+                Loft(low,high,sand,8,false);
+                Loft(high,Rect(top,top,b*l.Height),sand,0,i==steps-1);
+            }
+        }
+        void Deco() {
+            if(l.Id=="Chrysler") {
+                Box(54,56,-5,43,Pale,1);Box(46,43,43,82,White,2);Box(34,34,82,213,Pale,2);
+                for(int i=0;i<7;i++){
+                    float w=35-4*i,y=213+i*9;
+                    Loft(Rect(w,w,y),Rect(w-4,w-4,y+10),Steel,2);
+                    for(int s=0;s<4;s++)for(int j=0;j<12;j++) {
+                        float a=j*Mathf.PI/12,b=(j+1)*Mathf.PI/12;
+                        Beam(Rotate(V(w*.5f*Mathf.Cos(a),y+w*.49f*Mathf.Sin(a),w*.5f),s*1.5708f),
+                            Rotate(V(w*.5f*Mathf.Cos(b),y+w*.49f*Mathf.Sin(b),w*.5f),s*1.5708f),.48f,White,5);
+                    }
+                }
+                Spire(275,319,2.2f);return;
+            }
+            float h=-4;
+            float[] widths={111,88,72,56,47,40,34,26,18};
+            float[] levels={22,43,68,88,274,301,320,342,351};
+            for(int i=0;i<levels.Length;i++){
+                float w=widths[i],d=Mathf.Min(55,w*.82f);
+                Box(w,d,h,levels[i],0xb9b19e,2);
+                for(int side=-1;side<=1;side+=2)
+                    for(int j=-2;j<=2;j++) Box(1.2f,1.1f,h,levels[i],Pale,i>=5?5:0,j*w/5,side*d/2);
+                h=levels[i];
+            }
+            Drum(12,7,4,351,381,White,5);Spire(381,443.2f,2);
+        }
+        void Hangar() {
+            Box(158,135,-4,160,0xc5c6c3);
+            Box(132,76,-4,64,0xbcbdbc,0,0,-103);
+            for(int s=-1;s<=1;s+=2) {
+                for(int j=-1;j<=1;j+=2) {
+                    Box(1,43,0,42,Dark,0,s*79,j*34);
+                    Box(1,24,42,143,0x7e858b,0,s*79,j*34);
+                    for(int y=45;y<143;y+=14)Box(1.6f,24,y,y+1,White,0,s*79,j*34);
+                }
+                for(int y=15;y<155;y+=15)Box(156,1,y,y+.7f,Steel,0,0,s*67.6f);
+            }
+            for(int i=0;i<13;i++)Box(61,1,74+2.5f*i,76.5f+2.5f*i,i%2==0?0x9f3a38:White,0,-26,68);
+            Box(25,1,89,106.5f,0x314771,0,-44,68.6f);
+        }
+        void Clock() {
+            Box(12,12,-3,55,0xb59165,2);Box(13,13,55,69,0xc4a479);
+            for(int s=0;s<4;s++){
+                yaw+=Mathf.PI/2;
+                Beam(V(0,62,6.5f),V(0,62,6.7f),3.55f,White,5,32);
+                Beam(V(0,62,6.8f),V(0,64.8f,6.8f),.15f,Dark);
+                Beam(V(0,62,6.8f),V(2,61,6.8f),.17f,Dark);
+                SpireCorner(6,6);
+            }
+            Loft(Rect(14,14,69),Rect(6,6,81),Dark);
+            Box(6,6,81,85,Gold,2);Loft(Rect(7,7,85),Rect(.2f,.2f,96),Dark);
+        }
+        void SpireCorner(float x,float z) {Drum(6,.9f,.05f,68,77,Gold,0,x,z);}
+        void Taj() {
+            Box(95,95,-4,6.7f,Pale);Box(54,54,6.7f,33,White);
+            for(int i=0;i<4;i++) {
+                yaw+=Mathf.PI/2;
+                Box(20,3,7,37,White,0,0,27);Box(12,1,7,23,Dark,0,0,28.2f);
+                Beam(V(0,23,28.5f),V(0,23,28.8f),6,Dark,0,24);
+                Drum(16,2.35f,1.5f,6,46,White,0,42,42);
+                foreach(int h in new[]{19,33,45})Drum(16,2.6f,2.6f,h,h+1,White,0,42,42);
+                Ball(42,47,42,2.3f,2,White);Drum(12,5,5,33,39,Pale,2,17,17);
+                Ball(17,40,17,5,5,White);
+            }
+            Drum(28,13,13,33,44,White);Ball(0,49,0,15,14,White,0,18);Drum(20,7,.2f,61,68,White);Spire(68,73,1);
+        }
+        void Arena() {
+            Drum(64,88,88,-5,3,0xa79475,0,0,0,.82f);
+            for(int j=0;j<80;j++) {
+                float a=j*Mathf.PI/40,b=(j+1)*Mathf.PI/40;
+                int floors=j<39?4:2;
+                for(int i=0;i<floors;i++) {
+                    float y=i*12;
+                    Vector3 p=Polar(92,y,a),q=Polar(92,y,b);p.z*=.83f;q.z*=.83f;
+                    Beam(p,p+Vector3.up*12,1.65f,0xb99a72,0,6);
+                    Quad(q+Vector3.up*8,p+Vector3.up*8,p+Vector3.up*12,q+Vector3.up*12,0xc6aa84);
+                    var u=V(p.x*.93f,y,p.z*.93f);var v=V(q.x*.93f,y,q.z*.93f);
+                    Quad(u,v,v+Vector3.up*12,u+Vector3.up*12,0x79624a);
+                    Quad(p+Vector3.up*12,u+Vector3.up*12,v+Vector3.up*12,q+Vector3.up*12,0xb69e7d);
+                }
+            }
+            for(int i=0;i<16;i++)DrumRim(39+i*2.8f,3+i*1.55f);
+        }
+        void DrumRim(float r,float h) {
+            var a=Ring(64,r,h,0,.76f);var b=Ring(64,r+3,h+1.6f,0,.76f);
+            for(int j=0;j<64;j++){int k=(j+1)%64;Quad(a[k],a[j],b[j],b[k],0xba9e7d);}
+        }
+        void Shells() {
+            Box(105,165,-6,12,0xba9e7c);
+            for(int lane=0;lane<2;lane++)for(int j=0;j<4;j++){
+                float x=lane==0?-23:23,z=54-j*34-(lane==0?0:12);
+                float h=(j==1?53:j==2?40:26)*(lane==0?1:.82f);
+                for(int i=0;i<24;i++) {
+                    float a=i*Mathf.PI/24,b=(i+1)*Mathf.PI/24;
+                    var p=V(x+22*Mathf.Cos(a),12+h*Mathf.Sin(a),z+13*Mathf.Sin(a));
+                    var q=V(x+22*Mathf.Cos(b),12+h*Mathf.Sin(b),z+13*Mathf.Sin(b));
+                    var root=V(x,12,z-32);
+                    m.Tri(World(root),World(q),World(p),White);
+                    m.Tri(World(root),World(p),World(q),White);
+                    Quad(V(p.x,12,z),V(q.x,12,z),q,p,Dark,3);
+                    Beam(root,p,.24f,Pale,0,3);
+                }
+            }
+        }
+        void Gate() {
+            Box(66,28,-4,10,0x9d3525);
+            for(int x=-2;x<=2;x++)Box(4,29,0,7,Dark,0,12*x);
+            for(int i=0;i<2;i++) {
+                int y=10+11*i;Box(55-6*i,20,y,y+7,0xac4230,1);
+                Loft(Rect(65-6*i,28,y+7),Rect(42-6*i,6,y+13),0xe0a244);
+                Box(46-6*i,1,y+13,y+13.7f,Gold,5);
+            }
+        }
+        void Basil() {
+            Box(44,44,-4,10,0xad553d,1);
+            for(int i=0;i<=8;i++) {
+                var p=Polar(i==8?0:19,0,i*.785398f);float h=i==8?34:i%2==0?25:19;
+                Drum(8,7,5,10,h,0xc87656,1,p.x,p.z);
+                Ball(p.x,h+4,p.z,6,6,i==8?Gold:i%2==0?0x478c73:0xc74c36);
+                Drum(12,4,.1f,h+8,h+13.5f,Gold,5,p.x,p.z);
+            }
+        }
+    }
+}

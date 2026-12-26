@@ -1,0 +1,100 @@
+城市	城市	City	城市	都市	Город	Ciudad	Ville	Stadt	Città	Cidade
+景观	景观	Nature	景觀	景観	Природа	Paisaje	Nature	Natur	Natura	Natureza
+离线缓存	离线缓存	Cache	離線快取	キャッシュ	Кэш	Caché	Cache	Cache	Cache	Cache
+地标	地标	Sites	地標	名所	Объекты	Lugares	Sites	Orte	Luoghi	Locais
+识图	识图	Vision	圖像辨識	画像	Фото	Fotos	Photos	Fotos	Foto	Fotos
+建筑避让	建筑避让	Avoid buildings	建築避讓	建物回避	Обход зданий	Evitar edificios	Éviter le bâti	Gebäude meiden	Evita edifici	Evitar prédios
+城区接管	城区接管	Urban areas	城區接管	市街地	Городские зоны	Zonas urbanas	Zones urbaines	Stadtgebiete	Aree urbane	Áreas urbanas
+全区接管	全区接管	All areas	全區接管	全域	Все зоны	Todas las zonas	Toutes les zones	Alle Gebiete	Tutte le aree	Todas as áreas
+选择本地照片或游戏截图，图像不会上传。	选择本地照片或游戏截图，图像不会上传。	Pick a photo or screenshot. It stays on this device.	選擇本機照片或遊戲截圖，影像不會上傳。	写真かスクリーンショットを選択。外部送信なし。	Выберите фото или снимок экрана. Файл останется на ПК.	Elige foto o captura. No se subirá.	Choisissez une photo ou capture. Aucun envoi.	Foto oder Screenshot wählen. Kein Upload.	Scegli una foto o schermata. Nessun invio.	Escolha foto ou captura. Nada será enviado.
+未找到 KSP 根目录下的 ReCityPhoto 工具。	未找到 KSP 根目录下的 ReCityPhoto 工具。	ReCityPhoto missing from KSP root folder.	未找到 KSP 根目錄下的 ReCityPhoto 工具。	KSP直下にReCityPhotoがありません。	Нет ReCityPhoto в папке KSP.	Falta ReCityPhoto en la raíz de KSP.	ReCityPhoto absent du dossier racine de KSP.	ReCityPhoto fehlt im KSP-Hauptordner.	ReCityPhoto manca nella cartella di KSP.	ReCityPhoto ausente na pasta raiz do KSP.
+等待选图或本地识别…	等待选图或本地识别…	Waiting for image or local match…	等待選圖或本機辨識…	画像の選択・照合待ち…	Ожидание фото или поиска на ПК…	Esperando imagen o análisis local…	Choix ou analyse locale en attente…	Warte auf Bild oder lokalen Abgleich…	Attesa foto o analisi locale…	Aguardando foto ou análise local…
+识别失败，请更换照片再试。	识别失败，请更换照片再试。	No match. Try another photo.	辨識失敗，請更換照片再試。	識別失敗。別の写真をお試しください。	Не распознано. Выберите другое фото.	Prueba con otra foto.	Essayez une autre photo.	Anderes Foto versuchen.	Prova con un’altra foto.	Tente outra foto.
+已取消，保留上次结果。	已取消，保留上次结果。	Canceled. Previous results kept.	已取消，保留上次結果。	中止。前回の結果を保持。	Отмена. Старые результаты сохранены.	Cancelado. Se conservan los resultados.	Annulé. Résultats conservés.	Abgebrochen. Ergebnisse bleiben.	Annullato. Risultati mantenuti.	Cancelado. Resultados mantidos.
+暂无本地识别记录。	暂无本地识别记录。	No local results yet.	暫無本機辨識記錄。	照合履歴なし。	Локальных результатов нет.	Sin resultados locales.	Aucun résultat local.	Keine lokalen Treffer.	Nessun risultato locale.	Sem resultados locais.
+没有已收录的候选。	没有已收录的候选。	No candidates in the index.	沒有已收錄的候選。	登録候補なし。	Нет совпадений в базе.	Sin candidatos en el índice.	Aucun candidat dans l’index.	Keine Treffer im Index.	Nessun candidato in elenco.	Sem opções no índice.
+匹配偏弱，请仔细核对。	匹配偏弱，请仔细核对。	Weak match. Check carefully. 	比對偏弱，請仔細核對。	一致度が低いため要確認。	Слабое сходство. Проверьте. 	Poca coincidencia. Revisa. 	Faible similitude. Vérifiez. 	Unsicherer Treffer. Bitte prüfen. 	Bassa somiglianza. Verifica. 	Baixa semelhança. Confira. 
+分数仅表示相对匹配度，点击确认目标。	分数仅表示相对匹配度，点击确认目标。	Scores are relative. Click to confirm.	分數僅表示相對比對度，點擊確認目標。	相対スコアです。クリックで確定。	Оценки относительны. Нажмите для выбора.	Puntuación relativa. Pulsa para confirmar.	Score relatif. Cliquez pour confirmer.	Relative Werte. Per Klick bestätigen.	Punteggi relativi. Fai clic per confermare.	Pontuação relativa. Clique para confirmar.
+ 块    	 块    	 tiles    	 塊    	 区画    	 уч.    	 teselas    	 tuiles    	 Kacheln    	 riquadri    	 blocos    
+ 加载中    	 加载中    	 loading    	 載入中    	 読込中    	 загр.    	 cargando    	 en cours    	 laden    	 in corso    	 carregando    
+ 栋	 栋	 buildings	 棟	 棟	 зданий	 edificios	 bâtiments	 Gebäude	 edifici	 prédios
+工具栏按钮	工具栏按钮	Toolbar button	工具列按鈕	ツールバーボタン	Кнопка на панели инструментов	Botón en la barra de herramientas	Bouton de la barre d’outils	Schaltfläche in der Symbolleiste	Pulsante sulla barra degli strumenti	Botão na barra de ferramentas
+重新贴地	重新贴地	Realign terrain	重新貼地	接地し直す	К рельефу	Ajustar al suelo	Recaler au sol	Bodenabgleich	Allinea al suolo	Ajustar ao solo
+保存并关闭	保存并关闭	Save & close	儲存並關閉	保存して閉じる	Сохранить и закрыть	Guardar y cerrar	Enregistrer et fermer	Speichern & schließen	Salva e chiudi	Salvar e fechar
+地标 	地标 	Landmarks 	地標 	名所 	Объекты 	Lugares 	Sites 	Orte 	Luoghi 	Locais 
+    路段 	    路段 	    Road segments 	    路段 	    道路区間 	    Участки дорог 	    Tramos 	    Tronçons 	    Abschnitte 	    Tratti 	    Trechos 
+    影像补楼 	    影像补楼 	    From images 	    影像補樓 	    画像補完 	    По фото 	    Por imagen 	    Par image 	    Aus Bildern 	    Da foto 	    Por imagem 
+市政测高 	市政测高 	Survey 	市政測高 	市の測量 	Замеры 	Medición 	Mesurés 	Vermessen 	Rilievi 	Medição 
+    激光雷达 	    激光雷达 	    LiDAR 	    光達 	    LiDAR 	    Лидар 	    LiDAR 	    LiDAR 	    LiDAR 	    LiDAR 	    LiDAR 
+    估高 	    估高 	    Estimated 	    估高 	    推定 	    Оценка 	    Estimados 	    Estimés 	    Geschätzt 	    Stime 	    Estimados 
+启用	启用	Enable	啟用	有効	Вкл.	Activar	Activer	Aktivieren	Attiva	Ativar
+普通建筑	普通建筑	Buildings	一般建築	一般建築	Здания	Edificios	Bâtiments	Gebäude	Edifici	Prédios
+道路	道路	Roads	道路	道路	Дороги	Vías	Routes	Straßen	Strade	Vias
+动态交通	动态交通	Traffic	動態交通	交通	Движение	Tráfico	Trafic	Verkehr	Traffico	Trânsito
+汽车 	汽车 	Cars 	汽車 	車 	Авто 	Coches 	Autos 	Autos 	Auto 	Carros 
+    自行车 	    自行车 	    Bikes 	    自行車 	    自転車 	    Велосипеды 	    Bicis 	    Vélos 	    Räder 	    Bici 	    Bikes 
+    批次 	    批次 	    Batches 	    批次 	    バッチ 	    Пакеты 	    Lotes 	    Lots 	    Batches 	    Lotti 	    Lotes 
+性能优先	性能优先	Performance mode	效能優先	軽量モード	Быстрый режим	Modo rápido	Mode rapide	Leistungsmodus	Prestazioni	Modo leve
+草木及车辆 	草木及车辆 	Plants & traffic 	草木及車輛 	草木と車両 	Растения и авто 	Flora y tráfico 	Flore et trafic 	Pflanzen & Verkehr 	Flora e traffico 	Flora e trânsito 
+ 三角面	 三角面	 triangles	 三角面	 三角形	 треуг.	 triángulos	 triangles	 Dreiecke	 triangoli	 triângulos
+跟随 ReCam 镜头   	跟随 ReCam 镜头   	Follow ReCam   	跟隨 ReCam 鏡頭   	ReCam追従   	За ReCam   	Seguir ReCam   	Suivre ReCam   	ReCam folgen   	Segui ReCam   	Seguir ReCam   
+目标 	目标 	Target 	目標 	目標 	Цель 	Objetivo 	Cible 	Ziel 	Meta 	Alvo 
+载具周边	载具周边	Near vessel	載具周邊	機体周辺	У аппарата	Cerca de la nave	Près du véhicule	Am Fahrzeug	Presso il veicolo	Perto da nave
+    细节 ×	    细节 ×	    Detail ×	    細節 ×	    詳細度 ×	    Детали ×	    Detalle ×	    Détail ×	    Details ×	    Dettagli ×	    Detalhe ×
+普通楼受撞破坏  ·  	普通楼受撞破坏  ·  	Impact damage ·  	普通樓受撞破壞  ·  	衝突破壊 ·  	Разрушения ·  	Daños por choque ·  	Dégâts d’impact ·  	Aufprallschäden ·  	Danni da urto ·  	Danos por impacto ·  
+修复全部	修复全部	Repair all	修復全部	全修復	Восстановить всё	Reparar todo	Tout réparer	Alle reparieren	Ripara tutto	Reparar tudo
+仅本次飞行保留损坏。地标受保护，载具不受反作用力。	仅本次飞行保留损坏。地标受保护，载具不受反作用力。	Damage lasts this flight only. Landmarks are protected. No force on vessels.	僅本次飛行保留損壞。地標受保護，載具不受反作用力。	損傷は今回の飛行のみ。名所は保護され、機体への反力なし。	Урон до конца полёта. Объекты защищены, отдачи нет.	Daño solo en este vuelo. Monumentos protegidos, sin retroceso.	Dégâts pour ce vol. Sites protégés, sans recul.	Schäden nur für diesen Flug. Wahrzeichen geschützt, kein Rückstoß.	Danni solo per questo volo. Monumenti protetti, nessun rinculo.	Danos só neste voo. Marcos protegidos, sem recuo.
+纽约旧世贸双塔   ·   替换现代世贸一号楼	纽约旧世贸双塔   ·   替换现代世贸一号楼	NYC Twin Towers · Replace One WTC	紐約舊世貿雙塔   ·   替換現代世貿一號樓	旧ツインタワーでワンWTCを置換	Башни-близнецы вместо 1 ВТЦ	Torres Gemelas en lugar de One WTC	Tours jumelles à la place du One WTC	Zwillingstürme statt One WTC	Torri Gemelle al posto di One WTC	Torres Gêmeas no lugar do One WTC
+检测到 OSMRoads，重影时可用 Alt+O 关闭其楼和路。	检测到 OSMRoads，重影时可用 Alt+O 关闭其楼和路。	OSMRoads detected. Alt+O hides its buildings and roads if duplicated.	檢測到 OSMRoads，重影時可用 Alt+O 關閉其樓和路。	OSMRoads検出。重複時はAlt+Oで建物と道路を非表示。	OSMRoads обнаружен. Alt+O скроет дубли зданий и дорог.	OSMRoads detectado. Alt+O oculta sus edificios y vías duplicados.	OSMRoads détecté. Alt+O masque ses bâtiments et routes en double.	OSMRoads erkannt. Alt+O blendet doppelte Häuser und Straßen aus.	OSMRoads attivo. Alt+O nasconde edifici e strade doppi.	OSMRoads detectado. Alt+O oculta prédios e vias duplicados.
+Parallax 地形保留     GPU 过滤 	Parallax 地形保留     GPU 过滤 	Parallax terrain · GPU filters 	Parallax 地形保留     GPU 過濾 	Parallax地形維持 · GPU処理 	Рельеф Parallax · Фильтры GPU 	Terreno Parallax · Filtros GPU 	Terrain Parallax · Filtres GPU 	Parallax-Gelände · GPU-Filter 	Terreno Parallax · Filtri GPU 	Terreno Parallax · Filtros GPU 
+   待刷新 	   待刷新 	   Pending 	   待更新 	   更新待ち 	   В очереди 	   Pendientes 	   En attente 	   Offen 	   In attesa 	   Pendentes 
+未接入 Parallax 散布 · 接管关闭	未接入 Parallax 散布 · 接管关闭	No Parallax scatter · Override off	未接入 Parallax 散布 · 接管關閉	Parallax散布なし · 置換無効	Нет объектов Parallax · Замена выкл.	Sin dispersión Parallax · Sustitución inactiva	Pas de dispersion Parallax · Remplacement inactif	Kein Parallax-Streugut · Ersatz aus	Nessuna dispersione Parallax · Sostituzione off	Sem dispersão Parallax · Substituição inativa
+保留原生植被，避开楼体和道路。	保留原生植被，避开楼体和道路。	Keep native plants clear of buildings and roads.	保留原生植被，避開樓體和道路。	既存の植生を建物と道路から除外。	Не размещать растения на зданиях и дорогах.	Vegetación original fuera de edificios y vías.	Végétation d’origine hors bâtiments et routes.	Originalpflanzen außerhalb von Häusern und Straßen.	Flora originale fuori da edifici e strade.	Vegetação original fora dos prédios e vias.
+接管已标记的城区、林地及草地。	接管已标记的城区、林地及草地。	Replace vegetation in mapped towns, woods and grasslands.	接管已標記的城區、林地及草地。	指定市街地・森林・草地の植生を置換。	Замена в отмеченных городах, лесах и лугах.	Sustituir la flora en zonas urbanas, bosques y prados marcados.	Remplacer la flore des villes, bois et prés délimités.	Bewuchs in markierten Städten, Wäldern und Wiesen ersetzen.	Sostituisci la flora in città, boschi e prati mappati.	Substituir a flora em cidades, matas e campos mapeados.
+接管已加载地块内的草木和小石头。	接管已加载地块内的草木和小石头。	Replace plants and small rocks in loaded tiles.	接管已載入地塊內的草木和小石頭。	読込済み区画の草木と小石を置換。	Заменять растения и камешки на загруженных участках.	Sustituir flora y piedras en áreas cargadas.	Remplacer plantes et cailloux des tuiles chargées.	Pflanzen und Kies in geladenen Kacheln ersetzen.	Sostituisci piante e sassi nelle aree caricate.	Substituir plantas e pedras nos blocos carregados.
+树 	树 	Trees 	樹 	樹木 	Деревья 	Árboles 	Arbres 	Bäume 	Alberi 	Árvores 
+    近景 	    近景 	    Near 	    近景 	    近景 	    Вблизи 	    Cerca 	    Proches 	    Nah 	    Vicini 	    Perto 
+    草石 	    草石 	    Grass & rocks 	    草石 	    草と石 	    Трава и камни 	    Hierba y roca 	    Herbe et pierres 	    Gras & Steine 	    Erba e sassi 	    Grama e pedras 
+瀑布和水雾   ·   	瀑布和水雾   ·   	Waterfalls & mist ·   	瀑布和水霧   ·   	滝と水煙 ·   	Водопады и брызги ·   	Cascadas y niebla ·   	Cascades et brume ·   	Wasserfälle & Gischt ·   	Cascate e nebbia ·   	Cachoeiras e névoa ·   
+近景街区反射	近景街区反射	Nearby reflections	近景街區反射	近景の反射	Отражения вблизи	Reflejos cercanos	Reflets proches	Nahe Reflexionen	Riflessi vicini	Reflexos próximos
+   ·   性能模式下暂停	   ·   性能模式下暂停	   · Paused in performance mode	   ·   效能模式下暫停	   · 軽量モード中は停止	   · В быстром режиме выкл.	   · Pausa en modo rápido	   · En pause en mode rapide	   · Im Leistungsmodus aus	   · Pausa in modalità prestazioni	   · Pausa no modo leve
+已采集天空	已采集天空	Sky captured	已擷取天空	空を取得済み	Небо снято	Cielo capturado	Ciel capturé	Himmel erfasst	Cielo acquisito	Céu capturado
+ · ReAtmo 已启用	 · ReAtmo 已启用	 · ReAtmo on	 · ReAtmo 已啟用	 · ReAtmo有効	 · ReAtmo вкл.	 · ReAtmo activo	 · ReAtmo actif	 · ReAtmo an	 · ReAtmo attivo	 · ReAtmo ativo
+天空使用环境贴图	天空使用环境贴图	Sky uses environment map	天空使用環境貼圖	空は環境マップを使用	Небо по карте окружения	Cielo con mapa de entorno	Ciel par carte d’environnement	Himmel aus Umgebungstextur	Cielo da mappa ambientale	Céu via mapa de ambiente
+夜灯  	夜灯  	Lights  	夜燈  	夜灯  	Свет  	Luz  	Feux  	Licht  	Luci  	Luz  
+请输入非负整数。原设置未改变。	请输入非负整数。原设置未改变。	Enter a whole number ≥ 0. Limit unchanged.	請輸入非負整數。原設定未改變。	0以上の整数を入力。設定は未変更。	Введите целое число ≥ 0. Лимит прежний.	Introduce un entero ≥ 0. Sin cambios.	Entier ≥ 0 requis. Limite inchangée.	Ganze Zahl ≥ 0 eingeben. Limit unverändert.	Inserisci un intero ≥ 0. Nessuna modifica.	Digite um inteiro ≥ 0. Limite inalterado.
+已保存，不限容量。	已保存，不限容量。	Saved. Unlimited.	已儲存，不限容量。	保存済み。無制限。	Сохранено без лимита.	Guardado sin límite.	Enregistré sans limite.	Unbegrenzt gespeichert.	Salvato senza limiti.	Salvo sem limite.
+已保存 	已保存 	Saved 	已儲存 	保存済み 	Сохранено 	Guardado 	Enregistré 	Gespeichert 	Salvato 	Salvo 
+联网取图   ·   关闭后只用随包地图与本机缓存	联网取图   ·   关闭后只用随包地图与本机缓存	Online maps · If off, use bundled maps and local cache only	線上下載地圖   ·   關閉後只用隨包地圖與本機快取	地図のダウンロード · オフ時は同梱地図とキャッシュのみ	Карты онлайн · Если выкл., только комплект и кэш	Mapas en línea · Al desactivar, solo mapas incluidos y caché	Cartes en ligne · Sinon cartes incluses et cache	Onlinekarten · Sonst nur mitgelieferte Karten und Cache	Mappe online · Se disattivate, solo mappe incluse e cache	Mapas online · Se desligado, só mapas incluídos e cache
+缓存 	缓存 	Cache 	快取 	キャッシュ 	Кэш 	Caché 	Cache 	Cache 	Cache 	Cache 
+不限	不限	Unlimited	不限	無制限	Без лимита	Sin límite	Illimité	Unbegrenzt	Illimitata	Sem limite
+容量 MiB	容量 MiB	MiB cap	容量 MiB	上限 MiB	МиБ	Tope MiB	Max MiB	MiB max.	Max MiB	Máx. MiB
+应用	应用	Apply	套用	適用	Принять	Aplicar	Appliquer	Anwenden	Applica	Aplicar
+默认	默认	Default	預設	既定	Сброс	Inicial	Défaut	Standard	Predef.	Padrão
+默认 8192 MiB。0 表示不限。缩小容量将优先淘汰久未使用的地图，随包数据独立保留。	默认 8192 MiB。0 表示不限。缩小容量将优先淘汰久未使用的地图，随包数据独立保留。	Default 8192 MiB. 0 = unlimited. Oldest unused maps go first. Bundled maps stay.	預設 8192 MiB。0 表示不限。縮小容量將優先淘汰久未使用的地圖，隨包資料獨立保留。	既定は8192 MiB、0で無制限。古い未使用地図から削除し、同梱分は保持。	По умолчанию 8192 МиБ. 0 без лимита. Сначала удаляются давно не открытые карты. Комплект сохраняется.	Por defecto 8192 MiB. 0 sin límite. Se borran primero los mapas sin usar más antiguos. Los incluidos se conservan.	Défaut 8192 MiB. 0 sans limite. Les cartes inutilisées depuis le plus longtemps partent en premier. Les cartes incluses restent.	Standard 8192 MiB. 0 unbegrenzt. Lange ungenutzte Karten zuerst löschen. Mitgelieferte Karten bleiben.	Predefinito 8192 MiB. 0 senza limiti. Prima si eliminano le mappe inutilizzate da più tempo. Restano quelle incluse.	Padrão 8192 MiB. 0 sem limite. Mapas sem uso há mais tempo saem primeiro. Os incluídos ficam.
+镜头周边	镜头周边	Near camera	鏡頭周邊	カメラ周辺	У камеры	Cerca de la cámara	Près de la caméra	An der Kamera	Presso la camera	Perto da câmera
+缓存 3×3	缓存 3×3	Cache 3×3	快取 3×3	保存 3×3	Кэш 3×3	Caché 3×3	Cache 3×3	Cache 3×3	Cache 3×3	Cache 3×3
+缓存 5×5	缓存 5×5	Cache 5×5	快取 5×5	保存 5×5	Кэш 5×5	Caché 5×5	Cache 5×5	Cache 5×5	Cache 5×5	Cache 5×5
+离线中。如需下载新区域，请先在离线缓存页开启联网取图。	离线中。如需下载新区域，请先在离线缓存页开启联网取图。	Offline. Enable online maps under Cache to download new areas.	離線中。如需下載新區域，請先在離線快取頁開啟線上下載地圖。	オフライン。新規地域はキャッシュで地図取得を有効にしてください。	Автономно. Для загрузки включите карты онлайн на вкладке «Кэш».	Sin conexión. Activa mapas en línea en Caché para descargar zonas.	Hors ligne. Activez les cartes en ligne dans Cache pour télécharger des zones.	Offline. Für neue Gebiete Onlinekarten im Cache aktivieren.	Offline. Attiva le mappe online in Cache per scaricare aree.	Offline. Ative mapas online em Cache para baixar áreas.
+停止预缓存	停止预缓存	Stop prefetch	停止預快取	先読み停止	Остановить загрузку	Detener precarga	Arrêter le préchargement	Vorladen stoppen	Ferma precaricamento	Parar pré-carga
+复制纬度   	复制纬度   	Copy latitude   	複製緯度   	緯度をコピー   	Копировать широту   	Copiar latitud   	Copier latitude   	Breite kopieren   	Copia latitudine   	Copiar latitude   
+复制经度   	复制经度   	Copy longitude   	複製經度   	経度をコピー   	Копировать долготу   	Copiar longitud   	Copier longitude   	Länge kopieren   	Copia longitudine   	Copiar longitude   
+双塔未启用。可在城市页开启。	双塔未启用。可在城市页开启。	Twin Towers off. Enable under City.	雙塔未啟用。可在城市頁開啟。	ツインタワーは無効。都市で有効化できます。	Башни-близнецы выключены. Включите в разделе «Город».	Torres Gemelas desactivadas. Actívalas en Ciudad.	Tours jumelles désactivées. Activez-les dans Ville.	Zwillingstürme aus. Unter Stadt aktivieren.	Torri Gemelle disattivate. Attivale in Città.	Torres Gêmeas desativadas. Ative em Cidade.
+当前为旧世贸双塔模式。	当前为旧世贸双塔模式。	Twin Towers mode active.	目前為舊世貿雙塔模式。	ツインタワーモード有効。	Включены башни-близнецы.	Torres Gemelas activadas.	Tours jumelles activées.	Zwillingstürme aktiv.	Torri Gemelle attive.	Torres Gêmeas ativas.
+瀑布   ·   	瀑布   ·   	Waterfall ·   	瀑布   ·   	滝 ·   	Водопад ·   	Cascada ·   	Cascade ·   	Wasserfall ·   	Cascata ·   	Cachoeira ·   
+已关闭	已关闭	Disabled	已關閉	無効	Выкл.	Inactivo	Inactif	Aus	Disattivato	Desativado
+建筑	建筑	Buildings	建築	建物	Здания	Edificios	Bâtiments	Gebäude	Edifici	Prédios
+瀑布	瀑布	Waterfalls	瀑布	滝	Водопады	Cascadas	Cascades	Wasserfälle	Cascate	Cachoeiras
+筛选	筛选	Filter	篩選	絞込	Поиск	Filtro	Filtre	Filter	Filtro	Filtro
+清除	清除	Clear	清除	消去	Сброс	Borrar	Effacer	Löschen	Pulisci	Limpar
+按镜头画面优先加载地面   ·   	按镜头画面优先加载地面   ·   	Load visible terrain first ·   	按鏡頭畫面優先載入地面   ·   	視野内の地表を優先 ·   	Сначала рельеф в кадре ·   	Priorizar terreno visible ·   	Priorité au terrain visible ·   	Sichtbares Gelände zuerst ·   	Prima il terreno visibile ·   	Priorizar terreno visível ·   
+关闭	关闭	Off	關閉	オフ	Выкл.	No	Non	Aus	Off	Não
+从本地影像识别数据补充楼体和植被	从本地影像识别数据补充楼体和植被	Add buildings and plants from local imagery	從本機影像辨識資料補充樓體和植被	ローカル画像から建物と植生を補完	Добавлять здания и растения по локальным снимкам	Añadir edificios y flora de imágenes locales	Ajouter bâtiments et plantes des images locales	Gebäude und Pflanzen aus lokalen Bildern ergänzen	Aggiungi edifici e piante da immagini locali	Adicionar prédios e plantas de imagens locais
+覆盖区内优先使用测绘轮廓。照片仅在本机搜索地标，确认后可预缓存周边地图。	覆盖区内优先使用测绘轮廓。照片仅在本机搜索地标，确认后可预缓存周边地图。	Survey outlines take priority. Photo matching stays on this device. Confirm a site to cache nearby maps.	覆蓋區內優先使用測繪輪廓。照片僅在本機搜尋地標，確認後可預快取周邊地圖。	測量データを優先。写真は端末内でのみ照合し、確定後に周辺地図を保存できます。	Приоритет у контуров съёмки. Поиск по фото локальный. Выберите объект для загрузки карт вокруг.	Se priorizan los contornos medidos. Búsqueda local por foto. Confirma un lugar para guardar mapas cercanos.	Priorité aux contours relevés. Recherche photo locale. Confirmez un site pour charger ses environs.	Vermessene Umrisse haben Vorrang. Lokale Fotosuche. Ort bestätigen, um Karten der Umgebung zu speichern.	Priorità ai rilievi. Ricerca foto locale. Conferma un luogo per salvare le mappe vicine.	Prioridade aos contornos medidos. Busca local por foto. Confirme um local para salvar mapas próximos.
+选择照片或截图	选择照片或截图	Pick photo or screenshot	選擇照片或截圖	写真・画面を選択	Выбрать фото или скриншот	Elegir foto o captura	Choisir photo ou capture	Foto oder Screenshot	Scegli foto o schermata	Escolher foto ou captura
+读取上次结果	读取上次结果	Last results	讀取上次結果	前回の結果	Прошлые результаты	Últimos resultados	Derniers résultats	Letzte Ergebnisse	Ultimi risultati	Últimos resultados
+等待 Sol 地球	等待 Sol 地球	Waiting for Sol Earth	等待 Sol 地球	Solの地球待ち	Ожидание Земли Sol	Esperando Tierra de Sol	En attente de la Terre Sol	Warte auf Sol-Erde	Attesa Terra di Sol	Aguardando Terra de Sol
+等待低空飞行 · Sol 地球	等待低空飞行 · Sol 地球	Awaiting low flight · Sol Earth	等待低空飛行 · Sol 地球	低空飛行待ち · Sol地球	Ожидание малой высоты · Земля Sol	Esperando vuelo bajo · Tierra Sol	Attente de vol bas · Terre Sol	Warte auf Tiefflug · Sol-Erde	Attesa volo basso · Terra Sol	Aguardando voo baixo · Terra Sol
+已暂停	已暂停	Paused	已暫停	一時停止	Пауза	En pausa	En pause	Pausiert	In pausa	Pausado
+正在生成街区	正在生成街区	Generating blocks	正在生成街區	街区生成中	Создание кварталов	Generando manzanas	Création des quartiers	Baue Stadtviertel	Creo isolati	Gerando quarteirões
+低空城市已启用	低空城市已启用	Low-altitude cities on	低空城市已啟用	低空都市有効	Города на малой высоте вкл.	Ciudades a baja altura activas	Villes à basse altitude actives	Städte im Tiefflug aktiv	Città a bassa quota attive	Cidades em baixa altitude ativas

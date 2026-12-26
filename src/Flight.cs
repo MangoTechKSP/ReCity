@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Diagnostics;
+using System.Globalization;
+using UnityEngine;
+using Debug=UnityEngine.Debug;
+using Object=UnityEngine.Object;
+
+[assembly: KSPAssembly("ReCity", 0, 3)]
+namespace ReCity
+{
+    [KSPAddon(KSPAddon.Startup.Flight,false)]
+    [DefaultExecutionOrder(31000)]
+    public sealed partial class Flight:MonoBehaviour
+    {
+        sealed class Job {
+            public Grid G;
+            public int Sample;
+            public Task<List<Feature>> Input;
+            public Task<District> Build;
+        }
+        static string Folder=>Path.Combine(KSPUtil.ApplicationRootPath,"GameData","ReCity","PluginData");
+        readonly List<Area> areas=new List<Area>();
+        readonly List<Job> jobs=new List<Job>();
+        readonly Dictionary<string,float> failed=new Dictionary<string,float>();
+        readonly List<Grid> wanted=new List<Grid>();
+        readonly HashSet<string> desired=new HashSet<string>();
+        Material material,glass,leaf,fleet;
+        AssetBundle bundle;
+        Grove grove;
+        readonly TreeContacts treeContacts=new TreeContacts();
+        MotorPool cars;
+        readonly ViewCone view=new ViewCone();
+        ReCamLink lens;
+        bool traffic=true,direct=true,aimed,lite;
+        VegetationBridge bridge;
+        Source source;
+        CelestialBody earth;
+        Rect rect=new Rect(36,84,618,542);
+        bool panel,show=true,roads=true,blocks=true,online=true,active,osm,hidden,showButton=true;
+        int mode=1;
+        Vector2 scroll;
+        string status=Texts.T("等待 Sol 地球"),lastError="";
+        float refresh,level=1,nightLight=-1,gain=-1;
+        Vector3 lightDirection;
+        bool checkStream;
+        readonly Stopwatch sampleWatch=new Stopwatch();
+        const string Preference="ReCity-0.1-";
+        int Read(string key,int fallback)=>PlayerPrefs.GetInt(Preference+key,fallback);
+        void Save() {
+            SavePanel();
+            PlayerPrefs.SetInt(Preference+"vegetation",mode);PlayerPrefs.SetInt(Preference+"online",online?1:0);
+            PlayerPrefs.SetInt(Preference+"enabled",show?1:0);PlayerPrefs.SetInt(Preference+"roads",roads?1:0);
+            PlayerPrefs.SetInt(Preference+"buildings",blocks?1:0);PlayerPrefs.SetInt(Preference+"button",showButton?1:0);
+            PlayerPrefs.SetInt(Preference+"traffic",traffic?1:0);PlayerPrefs.SetInt(Preference+"camera",direct?1:0);
+            PlayerPrefs.SetInt(Preference+"lite",lite?1:0);
+            PlayerPrefs.SetFloat(Preference+"light",level);PlayerPrefs.Save();
+        }
+        void Start() {
+            bool sol=GameDatabase.Instance.GetConfigNodes("Sol_Configuration").Any(n=>n.HasValue("SystemScale"));
+            if(!sol) {Debug.Log("[ReCity] Sol_Configuration absent, idle");enabled=false;return;}
+            earth=FlightGlobals.GetBodyByName("Earth");
+            if(!earth || Math.Abs(earth.Radius-Grid.R)>2000) {
+                Debug.Log("[ReCity] Only full-scale Sol Earth is supported. No scenery loaded.");enabled=false;return;
+            }
+            try {
+                mode=Mathf.Clamp(Read("vegetation",1),0,2);online=Read("online",1)==1;show=Read("enabled",1)==1;
+                roads=Read("roads",1)==1;blocks=Read("buildings",1)==1;showButton=Read("button",1)==1;
+                traffic=Read("traffic",1)==1;direct=Read("camera",1)==1;
+                lite=Read("lite",0)==1;
+                lens=new ReCamLink();
+                level=Mathf.Clamp(PlayerPrefs.GetFloat(Preference+"light",1),0,3);
+                osm=AssemblyLoader.loadedAssemblies.Any(a=>a.name=="OSMRoads");
+                LoadPanel();
+                source=new Source(Folder){CapacityMiB=cap,Online=online};
+                bundle=AssetBundle.LoadFromFile(Path.Combine(Folder,"recity.bundle"));
+                if(!bundle)throw new InvalidDataException("Missing recity.bundle");
+                var shaders=bundle.LoadAllAssets<Shader>();
+                var shader=shaders.First(s=>s.name=="ReCity/City");
+                if(!shader.isSupported)throw new InvalidDataException("Unsupported shader");
+                material=new Material(shader){enableInstancing=SystemInfo.supportsInstancing,hideFlags=HideFlags.HideAndDontSave};
+                glass=new Material(shaders.First(s=>s.name=="ReCity/Glass")){hideFlags=HideFlags.HideAndDontSave};
+                leaf=new Material(shaders.First(s=>s.name=="ReCity/Foliage")){enableInstancing=SystemInfo.supportsInstancing,hideFlags=HideFlags.HideAndDontSave};
+                fleet=new Material(shaders.First(s=>s.name=="ReCity/Transport")){enableInstancing=SystemInfo.supportsInstancing,hideFlags=HideFlags.HideAndDontSave};
+                if(material.GetTag("ReCityShader",false)!="City" || fleet.GetTag("ReCityShader",false)!="Fleet")throw new InvalidDataException("Unexpected shader fallback");
+                foreach(var texture in bundle.LoadAllAssets<Texture2D>()){
+                    string slot="_"+texture.name;
+                    if(material.HasProperty(slot))material.SetTexture(slot,texture);
+                    if(glass.HasProperty(slot))glass.SetTexture(slot,texture);
+                    if(leaf.HasProperty(slot))leaf.SetTexture(slot,texture);
+                    if(fleet.HasProperty(slot))fleet.SetTexture(slot,texture);
+                }
+                snow=new AtmoSnow();
+                falls=new AtmoFalls(shaders.First(s=>s.name=="ReCity/Cascade"));
+                destruction=new Destruction(shaders.First(s=>s.name=="ReCity/Dust"),material);
+                scene=new SceneReader();
+                cloudMirror=new SkyHistory(shaders.First(s=>s.name=="ReCity/SkyHistory"),material,glass);
+                mirror=new StreetProbe(shaders.First(s=>s.name=="ReCity/Probe"),material,glass);
+                grove=new Grove(leaf);cars=new MotorPool(fleet);
+                bridge=new VegetationBridge(bundle.LoadAllAssets<ComputeShader>().FirstOrDefault(),areas){Mode=mode};
+                GameEvents.onHideUI.Add(Hide);GameEvents.onShowUI.Add(Unhide);
+                StartToolbar();
+                Debug.Log("[ReCity] Sol Earth ready | Alt+Y | OSMRoads="+osm+" | network="+online+" | mode="+mode);
+            } catch(Exception e) {Debug.LogError("[ReCity] Could not start: "+e);enabled=false;}
+        }
+        void Hide(){hidden=true;}
+        void Unhide(){hidden=false;}
+        void OnDestroy() {
+            StopToolbar();
+            GameEvents.onHideUI.Remove(Hide);GameEvents.onShowUI.Remove(Unhide);
+            source?.Dispose();falls?.Dispose();scene?.Dispose();photo?.Dispose();
+            cloudMirror?.Dispose();mirror?.Dispose();destruction?.Dispose();bridge?.Dispose();
+            foreach(var a in areas)a.Dispose();
+            grove?.Dispose();if(material)Object.Destroy(material);
+            cars?.Dispose();if(leaf)Object.Destroy(leaf);
+            if(fleet)Object.Destroy(fleet);
+            if(glass)Object.Destroy(glass);
+            if(bundle)bundle.Unload(true);
+        }
+        void Remove(int i) {
+            Area a=areas[i];areas.RemoveAt(i);destruction.Detach(a);bridge.Changed(a);a.Dispose();
+        }
+        Destruction destruction;
+        AtmoFalls falls;
+        AtmoSnow snow;
+        SceneReader scene;
+        StreetProbe mirror;
+        SkyHistory cloudMirror;
+        Area originArea;
+        Vector3 localProbe;
+        int reflectedState;
+        bool reflecting;
+        void Reflect(bool render,float night){
+            if(!reflections || lite || !render || areas.Count==0 || !active){
+                if(reflecting){mirror.Stop();reflecting=false;originArea=null;}
+                return;
+            }
+            try{
+                reflecting=true;
+                if(originArea==null || !areas.Contains(originArea)){
+                    if(mirror.Busy)mirror.Stop();
+                    originArea=areas[0];reflectedState=-1;
+                }
+                var t=originArea.Root.transform;
+                Vector3 offset=t.InverseTransformPoint(view.Focus);
+                float ground=originArea.G.H(new Vector2(offset.x,offset.z));
+                offset.y=Mathf.Clamp(offset.y,ground+34,ground+240);
+                int stamp=(blocks?1:0)+destruction.Total*2;
+                foreach(var a in areas)stamp=unchecked(stamp*31+a.G.X*16384+a.G.Y);
+                bool changed=stamp!=reflectedState || (offset-localProbe).sqrMagnitude>140*140;
+                float now=Time.unscaledTime;
+                if(!mirror.Begin(offset,night,now,changed))return;
+                if(!mirror.Busy){localProbe=offset;reflectedState=stamp;}
+                foreach(var a in areas) a.Reflect(mirror,t.InverseTransformPoint(a.Root.transform.position));
+                mirror.End(now);
+            }catch(Exception e){reflections=false;Debug.LogWarning("[ReCity] Probe disabled: "+e.Message);}
+        }
+        void FixedUpdate(){
+            if(!active || MapView.MapIsEnabled || FlightDriver.Pause || TimeWarp.CurrentRate>4 || destruction==null)return;
+            if(mode>0 && bridge.Ready)treeContacts.Sweep(areas,earth,bridge.Ksc,lite);
+            if(!damage || !blocks)return;
+            try{destruction.Sweep(areas,earth,lite);}
+            catch(Exception ex){damage=false;lastError=ex.Message;Debug.LogError("[ReCity] Damage paused: "+ex);}
+        }
+        void Reload(){
+            for(int i=areas.Count-1;i>=0;i--)Remove(i);
+            jobs.Clear();failed.Clear();wanted.Clear();desired.Clear();lastError="";refresh=0;
+        }
+        void Update() {
+            CheckPhoto();
+            if((Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt)) && Input.GetKeyDown(KeyCode.Y))SetPanel(!panel);
+            var v=FlightGlobals.ActiveVessel;
+            bool flight=show && v && v.mainBody==earth && earth.pqsController && FlightGlobals.ready;
+            bool focused=flight && lens.Aiming && direct && !MapView.MapIsEnabled;
+            if(focused!=aimed){refresh=0;aimed=focused;}
+            active=flight && (focused || (Math.Abs(v.latitude)<84.9 && v.altitude<24000 && v.heightFromTerrain<14000));
+            try {
+                if(!active) {
+                    for(int i=areas.Count-1;i>=0;i--)Remove(i);
+                    jobs.Clear();wanted.Clear();desired.Clear();refresh=0;
+                    status=show?Texts.T("等待低空飞行 · Sol 地球"):Texts.T("已暂停");
+                } else if(!MapView.MapIsEnabled) {
+                    double lat=focused?lens.Lat:v.latitude,lon=focused?lens.Lon:(v.longitude%360+540)%360-180;
+                    if(Time.realtimeSinceStartup>=refresh) {
+                        Select(lat,lon);checkStream=true;refresh=Time.realtimeSinceStartup+(focused?.28f:.6f);
+                    }
+                    if(checkStream || jobs.Count>0)Stream();
+                    var sun=Planetarium.fetch.Sun;
+                    lightDirection=(Vector3)(sun.position-earth.position).normalized;
+                    float dot=Vector3.Dot((Vector3)earth.GetSurfaceNVector(lat,lon),lightDirection);
+                    float night=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.09f,-.11f,dot));
+                    if(Mathf.Abs(nightLight-night)>.0005f){
+                        nightLight=night;
+                        material.SetFloat("_Night",night);glass.SetFloat("_Night",night);
+                        leaf.SetFloat("_Night",night);fleet.SetFloat("_Night",night);
+                    }
+                    if(gain!=level){gain=level;material.SetFloat("_Intensity",level);}
+                    status=jobs.Count>0?Texts.T("正在生成街区"):Texts.T("低空城市已启用");
+                }
+                bridge.Tick(earth,show && FlightGlobals.ready);
+            } catch(Exception e) {
+                Debug.LogError("[ReCity] Pausing scenery: "+e);show=false;lastError=e.Message;
+            }
+        }
+        void LateUpdate() {
+            if(!material)return;
+            bool render=!MapView.MapIsEnabled && FlightCamera.fetch!=null;
+            var v=FlightGlobals.ActiveVessel;
+            if(render)lens.Read(earth,view,direct && show && v && v.mainBody==earth && FlightGlobals.ready && v.altitude<60000,FlightCamera.fetch.transform);
+            scene.Tick(earth,view,render?FlightCamera.fetch.mainCamera:null,active && render && recognise);
+            float light=Mathf.Max(0,nightLight);
+            snow.Tick(earth,active && render && areas.Count!=0,material,leaf);
+            falls.Draw(earth,view,active && render && waterfalls,lite,light);
+            cloudMirror.Tick(render?FlightCamera.fetch.mainCamera:null,areas.Count==0?Quaternion.identity:areas[0].Root.transform.rotation,
+                active && render && reflections && !lite && areas.Count!=0,light);
+            if(!active){Reflect(false,light);return;}
+            destruction.Animate(FlightDriver.Pause?0:Time.deltaTime,light);
+            bool moving=render && roads && traffic && SystemInfo.supportsInstancing && TimeWarp.CurrentRate<=4 && view.Near(view.Focus,1450);
+            cars.Clear();
+            foreach(var a in areas){
+                a.Rebase(earth);
+                a.Visible(render,roads,blocks,view,lite);
+                if(!moving)continue;
+                var tr=a.Root.transform;
+                var local=tr.InverseTransformPoint(view.Focus);
+                if(Mathf.Max(Mathf.Abs(local.x),Mathf.Abs(local.z))>a.G.Size*.5f+1100 ||
+                    Mathf.Abs(local.y-a.G.H(new Vector2(local.x,local.z)))>1100)continue;
+                cars.Submit(a.Flow,FlightDriver.Pause?0:Time.deltaTime,tr.localToWorldMatrix,local,view);
+            }
+            Reflect(render,light);
+            if(moving)cars.Finish();
+            if(render && mode>0 && bridge.Ready)grove.Draw(areas,view,lite,lightDirection,bridge.Ksc,earth);
+        }
+        Grid Candidate(int x,int y){
+            x=(x%Grid.N+Grid.N)%Grid.N;
+            for(int i=0;i<areas.Count;i++){var g=areas[i].G;if(g.X==x && g.Y==y)return g;}
+            for(int i=0;i<jobs.Count;i++){var g=jobs[i].G;if(g.X==x && g.Y==y)return g;}
+            for(int i=0;i<wanted.Count;i++){var g=wanted[i];if(g.X==x && g.Y==y)return g;}
+            return new Grid(x,y){Historic=classic,Imagery=imagery};
+        }
+        void Select(double lat,double lon) {
+            int u=(int)Grid.TileX(lon),v=(int)Grid.TileY(lat);
+            wanted.Clear();desired.Clear();
+            for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++) {
+                var g=Candidate(u+i,v+j);
+                if(aimed && (i!=0 || j!=0) && view.Zoom>1.6f &&
+                    !view.Contains((Vector3)earth.GetWorldSurfacePosition(g.Lat,g.Lon,lens.Altitude+100),g.Size*.72f+350))continue;
+                if(g.Y>=0 && g.Y<Grid.N && desired.Add(g.Id))wanted.Add(g);
+            }
+            wanted.Sort((a,b)=>a.Local(lat,lon).sqrMagnitude.CompareTo(b.Local(lat,lon).sqrMagnitude));
+            var centre=wanted[0];
+            if(recognise && scene.Valid && Math.Abs(scene.Lat)<84.9 && Math.Abs(scene.Lon)<=180) {
+                var extra=Candidate((int)Grid.TileX(scene.Lon),(int)Grid.TileY(scene.Lat));
+                if(desired.Add(extra.Id))wanted.Insert(1,extra);
+                else {
+                    int index=wanted.FindIndex(g=>g.Id==extra.Id);
+                    if(index>1){wanted.RemoveAt(index);wanted.Insert(1,extra);}
+                }
+            }
+            foreach(var l in lens.Targets) {
+                // Distant landmarks can be seen earlier than standard streets.
+                if(wanted.Count>=13)break;
+                if(Math.Abs(l.Lat-lat)>.093 || centre.Local(l.Lat,l.Lon).sqrMagnitude>8500*8500)continue;
+                if(aimed && !view.Contains((Vector3)earth.GetWorldSurfacePosition(l.Lat,l.Lon,lens.Altitude+l.Height*.5),l.Radius+l.Height*.5f+125))continue;
+                var g=Candidate((int)Grid.TileX(l.Lon),(int)Grid.TileY(l.Lat));
+                if(desired.Add(g.Id))wanted.Add(g);
+            }
+            for(int i=areas.Count-1;i>=0;i--)if(!desired.Contains(areas[i].G.Id))Remove(i);
+            if(failed.Count>160)failed.Clear();
+        }
+        void Failed(Job j,Exception e) {
+            failed[j.G.Id]=Time.realtimeSinceStartup+65;
+            if(e==null)return;
+            lastError=j.G.Id+" "+e.GetBaseException().Message;
+            Debug.LogWarning("[ReCity] Tile "+lastError);
+        }
+        bool InFlight(Grid g){
+            foreach(var a in areas)if(a.G.X==g.X && a.G.Y==g.Y)return true;
+            foreach(var j in jobs)if(j.G.X==g.X && j.G.Y==g.Y)return true;
+            return false;
+        }
+        bool InWanted(Grid g){
+            for(int i=0;i<wanted.Count;i++)if(wanted[i].X==g.X && wanted[i].Y==g.Y)return true;
+            return false;
+        }
+        void Request(Grid g){
+            bool live=online;var data=source;
+            jobs.Add(new Job{G=g,Input=Task.Run(()=>data.Read(g,live))});
+        }
+        void Stream() {
+            checkStream=false;
+            foreach(var g in wanted) {
+                if(jobs.Count>=2)break;
+                if(InFlight(g))continue;
+                if(failed.TryGetValue(g.Id,out var t) && t>Time.realtimeSinceStartup)continue;
+                Request(g);
+            }
+            var timer=sampleWatch;timer.Restart();
+            for(int i=jobs.Count-1;i>=0;i--) {
+                Job j=jobs[i];
+                if(!j.Input.IsCompleted)continue;
+                if(!InWanted(j.G)){jobs.RemoveAt(i);continue;}
+                if(j.Input.IsFaulted || j.Input.Result==null){Failed(j,j.Input.Exception);jobs.RemoveAt(i);continue;}
+                if(j.Build!=null) {
+                    if(!j.Build.IsCompleted)continue;
+                    jobs.RemoveAt(i);
+                    if(j.Build.IsFaulted){Failed(j,j.Build.Exception);continue;}
+                    try {
+                        Area a=new Area(j.Build.Result,material,glass,earth);
+                        areas.Add(a);bridge.Changed(a);destruction.Attach(a);
+                        Debug.Log("[ReCity] "+a.G.Id+" buildings="+a.Buildings+" roads="+a.Routes+" landmarks="+a.Landmarks+" trees="+a.Canopy.Count);
+                    } catch(Exception e){Failed(j,e);}
+                    return;
+                }
+                // PQS and Unity Physics must only run on the main thread. Bound their time per frame.
+                try {
+                    while(j.Sample<j.G.Heights.Length && timer.Elapsed.TotalMilliseconds<1.65)Sample(j.G,j.Sample++);
+                    if(j.Sample==j.G.Heights.Length)j.Build=Task.Run(()=>{
+                        var d=new District(j.G);d.Build(j.Input.Result);return d;
+                    });
+                }catch(Exception e){Failed(j,e);jobs.RemoveAt(i);}
+            }
+        }
+        void Sample(Grid g,int n) {
+            int x=n%(Grid.Steps+1),z=n/(Grid.Steps+1);
+            double dx=x/(double)Grid.Steps-.5,dz=z/(double)Grid.Steps-.5;
+            double lat=Grid.Latitude(g.Y+.5-dz),lon=g.Lon+dx*360/Grid.N;
+            double h=earth.TerrainAltitude(lat,lon,true);
+            if(double.IsNaN(h) || Math.Abs(h)>30000)throw new InvalidDataException("Invalid PQS height");
+            Vector3 origin=(Vector3)earth.GetWorldSurfacePosition(lat,lon,h+90);
+            Vector3 up=(Vector3)earth.GetSurfaceNVector(lat,lon);
+            if(origin.sqrMagnitude<3200*3200 && Physics.Raycast(origin,-up,out var hit,185,1<<15,QueryTriggerInteraction.Ignore))
+                h+=90-hit.distance;
+            g.Heights[n]=(float)(Math.Max(0,h)-(dx*dx+dz*dz)*g.Size*g.Size/(2*earth.Radius));
+        }
+        void OnGUI() {
+            if(hidden || !enabled || !material || MapView.MapIsEnabled)return;
+            if(panel) {
+                rect=GUILayout.Window(GetInstanceID(),rect,Window,"ReCity   /   Sol Earth   ·   Alt + Y",GUILayout.Width(Mathf.Min(618,Screen.width)),GUILayout.Height(Mathf.Min(542,Screen.height)));
+                rect.x=Mathf.Clamp(rect.x,0,Mathf.Max(0,Screen.width-rect.width));
+                rect.y=Mathf.Clamp(rect.y,0,Mathf.Max(0,Screen.height-rect.height));
+            }
+        }
+    }
+}
