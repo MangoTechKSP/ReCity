@@ -95,7 +95,7 @@ namespace ReCity
             }
             if(marks) {
                 float limit=(closeUp?2280f:2150f)*view.Zoom;
-                bool near=closeUp=marks.bounds.SqrDistance(view.Origin)<limit*limit;
+                bool near=closeUp=!farMarks || marks.bounds.SqrDistance(view.Origin)<limit*limit;
                 if(marks.enabled!=near)marks.enabled=near;
                 if(farMarks && farMarks.enabled==near)farMarks.enabled=!near;
                 if(windows && windows.enabled!=near)windows.enabled=near;

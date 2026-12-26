@@ -129,6 +129,20 @@ namespace ReCity {
             GUILayout.BeginHorizontal();
             show=GUILayout.Toggle(show,Texts.T("启用"));blocks=GUILayout.Toggle(blocks,Texts.T("普通建筑"));roads=GUILayout.Toggle(roads,Texts.T("道路"));
             GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Texts.T("建筑渲染范围")+"   "+(buildingRange==0?"3 × 3":(buildingRange/1000f).ToString("0.##")+" km"));
+            int start=buildingRange==0?2500:buildingRange;
+            float metres=GUILayout.HorizontalSlider(start,BuildingRange.Minimum,BuildingRange.Maximum,GUILayout.MinWidth(112));
+            int snapped=Mathf.RoundToInt(metres/BuildingRange.Step)*BuildingRange.Step;
+            int distance=snapped==start?buildingRange:snapped;
+            if(GUILayout.Button(Texts.T("默认范围")))distance=0;
+            GUILayout.EndHorizontal();
+            if(distance!=buildingRange){
+                buildingRange=distance;refresh=0;
+                PlayerPrefs.SetInt(Preference+"buildingRange",buildingRange);
+            }
+            if(active && buildingRange>0 && effectiveRange>0 && effectiveRange<buildingRange)
+                GUILayout.Label(Texts.T("当前纬度有效范围")+"   "+effectiveRange+" m");
             GUILayout.BeginHorizontal();traffic=GUILayout.Toggle(traffic,Texts.T("动态交通"));
             GUILayout.Label(Texts.T("汽车 ")+cars.Cars+Texts.T("    自行车 ")+cars.Bikes+Texts.T("    批次 ")+cars.Calls);GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();lite=GUILayout.Toggle(lite,Texts.T("性能优先"));

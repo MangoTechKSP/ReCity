@@ -98,3 +98,6 @@ Parallax 地形保留     GPU 过滤 	Parallax 地形保留     GPU 过滤 	Para
 已暂停	已暂停	Paused	已暫停	一時停止	Пауза	En pausa	En pause	Pausiert	In pausa	Pausado
 正在生成街区	正在生成街区	Generating blocks	正在生成街區	街区生成中	Создание кварталов	Generando manzanas	Création des quartiers	Baue Stadtviertel	Creo isolati	Gerando quarteirões
 低空城市已启用	低空城市已启用	Low-altitude cities on	低空城市已啟用	低空都市有効	Города на малой высоте вкл.	Ciudades a baja altura activas	Villes à basse altitude actives	Städte im Tiefflug aktiv	Città a bassa quota attive	Cidades em baixa altitude ativas
+建筑渲染范围	建筑渲染范围	Building range	建築渲染範圍	建物の描画範囲	Дальность зданий	Alcance de edificios	Portée des bâtiments	Gebäudereichweite	Distanza edifici	Alcance dos edifícios
+默认范围	默认范围	Default range	預設範圍	標準範囲	По умолчанию	Por defecto	Par défaut	Standard	Predefinita	Padrão
+当前纬度有效范围	当前纬度有效范围	Range at this latitude	目前緯度有效範圍	この緯度での範囲	Радиус на этой широте	Radio en esta latitud	Portée à cette latitude	Reichweite auf diesem Breitengrad	Raggio a questa latitudine	Raio nesta latitude

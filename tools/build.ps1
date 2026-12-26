@@ -38,7 +38,7 @@ if($LASTEXITCODE){throw 'Probe failed to compile'}
 & "$work\Probe.exe" $KspRoot "$mod\Plugins" "$mod\PluginData"
 if($LASTEXITCODE){throw 'Local assembly check failed'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$archive=Join-Path $work 'ReCity-Sol-0.3.0.zip'
+$archive=Join-Path $work 'ReCity-Sol-1.0.0.zip'
 if(Test-Path -LiteralPath $archive){Remove-Item -LiteralPath $archive -Force}
 $files=Get-ChildItem -LiteralPath $mod -Recurse -File | Where-Object { $_.FullName -notlike "$mod\PluginData\Cache\*" -and $_.Name -ne 'PhotoResult.txt' -and $_.Extension -ne '.tmp' }
 $photoFiles=Get-ChildItem -LiteralPath $photo -File -Recurse |Where-Object { $_.Name -ne 'PhotoResult.txt' -and $_.Extension -ne '.tmp' }
@@ -54,7 +54,7 @@ try {
     }
 } finally {$zip.Dispose()}
 Write-Host "$archive ($($files.Count+$photoFiles.Count) files)"
-Copy-Item -LiteralPath $archive -Destination "$root\ReCity-Sol-0.3.0.zip" -Force
+Copy-Item -LiteralPath $archive -Destination "$root\ReCity-Sol-1.0.0.zip" -Force
 if(!$Deploy){return}
 if(Get-Process -Name KSP_x64,KSP -ErrorAction SilentlyContinue){throw 'KSP is running. GameData has not been updated.'}
 if(Test-Path -LiteralPath $photoDest){

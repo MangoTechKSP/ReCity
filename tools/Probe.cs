@@ -30,6 +30,32 @@ class Probe {
         var size=(int)asm.GetType("Parallax.PositionData").GetMethod("Size",flags).Invoke(null,null);
         if(size!=32)throw new Exception("GPU layout");
         var plugin=Assembly.LoadFrom(Path.Combine(roots[3],"ReCity.dll"));
+        var rangeType=plugin.GetType("ReCity.BuildingRange",true);
+        Func<double,double,int,object> range=(lat,lon,r)=>Activator.CreateInstance(rangeType,new object[]{lat,lon,r});
+        Func<object,int,int,bool,bool> includes=(r,tx,ty,loaded)=>(bool)rangeType.GetMethod("Includes").Invoke(r,new object[]{tx,ty,loaded});
+        int centre=8192;
+        var auto=range(0,0,0);
+        int selected=0;
+        for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++)if(includes(auto,centre+i,centre+j,false))selected++;
+        if(selected!=9 || !includes(auto,centre-2,centre,true) || includes(auto,centre-3,centre,true))
+            throw new Exception("Automatic 3x3 residency");
+        var before=range(0,0.006,500);
+        if(includes(before,centre-1,centre,false) || !includes(before,centre-1,centre,true)
+            || includes(range(0,0.011,500),centre-1,centre,true)
+            || !includes(range(0,179.9999,500),0,centre,true)
+            || !includes(range(0,-179.9999,500),16383,centre,false))
+            throw new Exception("Range hysteresis or dateline");
+        foreach(double lat in new[]{0,31.24,51.5,-84.8,84.8}){
+            int last=0;
+            for(int r=500;r<=6000;r+=250){
+                object region=range(lat,0,r);
+                int reach=(int)rangeType.GetField("Reach").GetValue(region);
+                int radius=(int)rangeType.GetField("Radius").GetValue(region);
+                if(reach>3 || radius<last || radius>r)throw new Exception("Range bounds");
+                last=radius;
+            }
+        }
+        Console.WriteLine("Building slider: 23 stops, 5 latitudes, 3x3 default, retention, eviction and dateline passed");
         Console.WriteLine("Parallax APIs OK. Stride "+size+". Types in ReCity "+plugin.GetTypes().Length);
         string recam=Path.Combine(k,@"GameData\ReCam\Plugins\ReCam.dll");
         if(File.Exists(recam)){
@@ -110,7 +136,7 @@ class Probe {
         var ui=File.ReadAllLines(Path.Combine(args[2],"UI.tsv"));
         var states=File.ReadAllLines(Path.Combine(args[2],"Status.tsv"));
         var names=File.ReadAllLines(Path.Combine(args[2],"Names.tsv"));
-        if(ui.Length<100 || states.Length<39 || names.Length<134 || langs.Length!=10)throw new Exception("Localization incomplete");
+        if(ui.Length<103 || states.Length<39 || names.Length<134 || langs.Length!=10)throw new Exception("Localization incomplete");
         for(int i=0;i<langs.Length;i++){
             load.Invoke(null,new object[]{args[2],langs[i]});
             foreach(string row in ui.Concat(states)){

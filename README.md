@@ -1,4 +1,4 @@
-# ReCity 0.3.0 · Sol 地球城市景观
+# ReCity 1.0.0 · Sol 地球城市景观
 
 [下载 Release](https://github.com/MangoTechKSP/ReCity/releases/latest) · [全部地标](https://github.com/MangoTechKSP/ReCity/blob/main/Checks/landmarks.csv) · [本次建模参考](docs/landmarks-03.md) · [报告问题](https://github.com/MangoTechKSP/ReCity/issues)
 
@@ -12,9 +12,12 @@ ReCity brings real-world cities to full-scale **Sol Earth** in KSP 1.12.5 on Win
 2. Install [ReAtmo](https://github.com/MangoTechKSP/ReAtmo/releases) and its prerequisites. **Do not run EVE or Scatterer with ReAtmo.** The default Sol-Core metapackage pulls them in through Sol-Visuals. Use a separate Sol profile with the correct terrain and without those two renderers. The ReCity CKAN entry cannot set up Sol for you.
 3. Close KSP. Extract the release ZIP into the game folder, merging `GameData`. Keep the optional Windows photo helper `ReCityPhoto` beside `GameData`. The GitHub source archives do not include compiled binaries.
 4. In flight, use the right-hand skyline icon or **Alt+Y**. Switch off network map requests for offline play. By default, new areas request map tiles from OpenFreeMap, which reveals the approximate in-game location. Photo search runs locally. The cache defaults to 8192 MiB. Set 0 for unlimited storage.
-5. Disable overlapping scenery from OSMRoads or static packs. ReCam is optional. Read [ReAtmo compatibility notes](https://github.com/MangoTechKSP/ReAtmo#compatibility) before combining weather or visual mods.
+5. Under **City → Building range**, drag from 0.5 to 6 km in 250 m steps. **Default range** restores the original 3×3 neighborhood. The selected distance is measured horizontally from the camera or ReCam target to the nearest tile edge. Nearby buildings stay loaded when you pan. High latitudes have a smaller effective radius, displayed in the panel.
+6. Disable overlapping scenery from OSMRoads or static packs. ReCam is optional. Read [ReAtmo compatibility notes](https://github.com/MangoTechKSP/ReAtmo#compatibility) before combining weather or visual mods.
 
-## 0.3.0 新增内容
+## 1.0.0 新增内容
+
+按 **Alt+Y → 城市 → 建筑渲染范围** 调整距离。默认沿用 3×3 图块，手动范围 0.5–6 公里，每档 250 米。点击“默认范围”恢复原设置。选“保存并关闭”可立即保存。
 
 本次新增 **42 处地标**。迪拜哈利法塔按三翼截面与旋转退台重建，利雅得王国中心保留了顶部镂空和观景桥。还有北京央视总部、莲花寺、圣家堂、比萨斜塔、里约基督像、美国国会大厦、开罗塔等。近景和远景使用不同精度，坐标、朝向、立面与局部尺寸为飞行场景下的近似。
 
@@ -115,8 +118,9 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 
 ## 渲染、性能和限制
 
-- **普通视角**随载具加载周边 3×3 个地图块，另可加载最多 4 个邻近地标块。进程同时处理最多两个加载任务。地形采样主线程每帧目标预算约 1.65 毫秒，网格上传、贴地刷新和渲染另计。常规视角在纬度绝对值 84.9° 以内、海拔 24 km 以下和离地 14 km 以下启用。
-- **跟随 ReCam 镜头**读取实际相机的中心射线和视场角，优先检测地表，再用球面和 PQS 高度估算焦点，并检查地标高处。采样上限 50 km，受原游戏本地空间的远裁剪面和地形加载范围限制。窄视场会剔除视野外的相邻地块和树群。快速扫动时有加载延迟，地平线附近的目标可能偏移。地图、回放文件和轨道缩放空间不单独生成地景。
+- **普通视角**默认跟随飞行相机加载周边 3×3 个地图块，另可加载最多 4 个邻近地标块。进程同时处理最多两个加载任务。地形采样主线程每帧目标预算约 1.65 毫秒，网格上传、贴地刷新和渲染另计。常规视角在纬度绝对值 84.9° 以内、海拔 24 km 以下和离地 14 km 以下启用。
+- **距离与保留**按相机或 ReCam 目标到图块最近边缘的水平距离加载。已加载的近处楼体不会因转头、缩放或性能模式而消失。手动范围外最多保留 500 米缓冲，地标可提前加载。建筑、道路和植被共享地块，增大范围会增加内存和加载开销。高纬度图块较小，手动半径上限为当地块宽的 2.5 倍。不会更改 KSP 的远裁剪面。离线缺块、超出飞行场景高度限制或玩家主动关闭时仍可能看不到楼体。
+- **跟随 ReCam 镜头**读取实际相机的中心射线和视场角，优先检测地表，再用球面和 PQS 高度估算焦点，并检查地标高处。采样上限 50 km，受原游戏本地空间的远裁剪面和地形加载范围限制。窄视场会跳过视野外的新地块请求和树群绘制，保留相机和目标附近已有的建筑。快速扫动时有加载延迟，地平线附近的目标可能偏移。地图、回放文件和轨道缩放空间不单独生成地景。
 - **动态交通**有 10 种车身、24 种车漆以及自行车和骑手。沿路网行驶，参考单向标记和地区行驶方向。每块最多 48 辆汽车和 12 辆自行车。远车用 62 或 74 个三角面，近车按车型约 414 到 498 个，骑手和车共 822 个。超过 4× 时间倍率隐藏，暂停时冻结。道路尽头或地块边界回收车辆。行驶为视觉模拟，路口规则、驾驶侧和跟车有近似，不保证无碰撞。普通建筑支持上述受撞破坏，道路及交通没有实体碰撞。
 - **性能优先**把草石作用半径从 55 m 缩至 32 m，缩短树木、屋顶细节和普通建筑阴影距离，超近景单叶树预算减为 1 棵，缩短画面外投影的检查范围。普通近景采用分枝和固定的叶簇，远景使用按枝条方向投影的纹理，轮廓由叶片透明度控制，阔叶树、松树、棕榈远景分别为 28、32、18 个三角面。超近景优先为最近的 3 棵树用带独立叶片和末端枝梢的模型，通常在 30 米以内，长焦按视场角调整。超近景阔叶树 25042 面、松树 17381 面，普通近景 618 和 542 面。树群按约 104 m 分区剔除，复用网格和实例变换。所有预算均为设计值或编辑器统计，实际游戏帧率取决于机位和整套模组。
 - **地形与玻璃**使用 49×49 采样网格，近处辅以地形碰撞射线和曲率修正。桥面标高、坡面、细分位移及大跨度地基可能有偏差。Apple Park 和上海中心部分幕墙使用独立透明层。其他玻璃以材质模拟为主。街区反射和天空观察记录由视距与设置控制。窗灯根据太阳高度和楼层分布点亮。
@@ -144,7 +148,7 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 
 ## License · 许可
 
-Copyright © MangoTechKSP. Original ReCity code and shaders are distributed under [GNU AGPL v3.0](LICENSE) (AGPL-3.0-only), without warranty. The corresponding source for this release is [available on GitHub](https://github.com/MangoTechKSP/ReCity/tree/0.3.0). Third-party map data, models and libraries retain their own licenses. See the attributions below and the notices in `ReCityPhoto/Licenses` and `ReCityPhoto/CLIP-LICENSE.txt`. The NetKAN metadata alone is contributed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+Copyright © MangoTechKSP. Original ReCity code and shaders are distributed under [GNU AGPL v3.0](LICENSE) (AGPL-3.0-only), without warranty. The corresponding source for this release is [available on GitHub](https://github.com/MangoTechKSP/ReCity/tree/1.0.0). Third-party map data, models and libraries retain their own licenses. See the attributions below and the notices in `ReCityPhoto/Licenses` and `ReCityPhoto/CLIP-LICENSE.txt`. The NetKAN metadata alone is contributed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## 数据与署名
 

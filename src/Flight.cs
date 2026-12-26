@@ -9,7 +9,7 @@ using UnityEngine;
 using Debug=UnityEngine.Debug;
 using Object=UnityEngine.Object;
 
-[assembly: KSPAssembly("ReCity", 0, 3)]
+[assembly: KSPAssembly("ReCity", 1, 0)]
 namespace ReCity
 {
     [KSPAddon(KSPAddon.Startup.Flight,false)]
@@ -41,7 +41,7 @@ namespace ReCity
         CelestialBody earth;
         Rect rect=new Rect(36,84,618,542);
         bool panel,show=true,roads=true,blocks=true,online=true,active,osm,hidden,showButton=true;
-        int mode=1;
+        int mode=1,buildingRange,effectiveRange;
         Vector2 scroll;
         string status=Texts.T("等待 Sol 地球"),lastError="";
         float refresh,level=1,nightLight=-1,gain=-1;
@@ -56,6 +56,7 @@ namespace ReCity
             PlayerPrefs.SetInt(Preference+"enabled",show?1:0);PlayerPrefs.SetInt(Preference+"roads",roads?1:0);
             PlayerPrefs.SetInt(Preference+"buildings",blocks?1:0);PlayerPrefs.SetInt(Preference+"button",showButton?1:0);
             PlayerPrefs.SetInt(Preference+"traffic",traffic?1:0);PlayerPrefs.SetInt(Preference+"camera",direct?1:0);
+            PlayerPrefs.SetInt(Preference+"buildingRange",buildingRange);
             PlayerPrefs.SetInt(Preference+"lite",lite?1:0);
             PlayerPrefs.SetFloat(Preference+"light",level);PlayerPrefs.Save();
         }
@@ -72,6 +73,7 @@ namespace ReCity
                 traffic=Read("traffic",1)==1;direct=Read("camera",1)==1;
                 lite=Read("lite",0)==1;
                 lens=new ReCamLink();
+                buildingRange=BuildingRange.Setting(Read("buildingRange",0));
                 level=Mathf.Clamp(PlayerPrefs.GetFloat(Preference+"light",1),0,3);
                 osm=AssemblyLoader.loadedAssemblies.Any(a=>a.name=="OSMRoads");
                 LoadPanel();
@@ -242,9 +244,23 @@ namespace ReCity
             return new Grid(x,y){Historic=classic,Imagery=imagery};
         }
         void Select(double lat,double lon) {
+            double cameraLat=lat,cameraLon=lon;
+            var cam=FlightCamera.fetch!=null?FlightCamera.fetch.mainCamera:null;
+            if(cam) {
+                Vector3d p=cam.transform.position;
+                double a=earth.GetLatitude(p),b=earth.GetLongitude(p);
+                if(Math.Abs(a)<84.9 && Math.Abs(b)<=360){
+                    cameraLat=a;cameraLon=(b%360+540)%360-180;
+                    if(!aimed){lat=cameraLat;lon=cameraLon;}
+                }
+            }
+            var region=new BuildingRange(lat,lon,buildingRange);
+            var cameraRegion=aimed?new BuildingRange(cameraLat,cameraLon,buildingRange):region;
+            effectiveRange=region.Radius;
             int u=(int)Grid.TileX(lon),v=(int)Grid.TileY(lat);
             wanted.Clear();desired.Clear();
-            for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++) {
+            for(int j=-region.Reach;j<=region.Reach;j++)for(int i=-region.Reach;i<=region.Reach;i++) {
+                if(!region.Includes(u+i,v+j,false))continue;
                 var g=Candidate(u+i,v+j);
                 if(aimed && (i!=0 || j!=0) && view.Zoom>1.6f &&
                     !view.Contains((Vector3)earth.GetWorldSurfacePosition(g.Lat,g.Lon,lens.Altitude+100),g.Size*.72f+350))continue;
@@ -260,15 +276,22 @@ namespace ReCity
                     if(index>1){wanted.RemoveAt(index);wanted.Insert(1,extra);}
                 }
             }
+            int landmarkLimit=wanted.Count+4;
             foreach(var l in lens.Targets) {
                 // Distant landmarks can be seen earlier than standard streets.
-                if(wanted.Count>=13)break;
+                if(wanted.Count>=landmarkLimit)break;
                 if(Math.Abs(l.Lat-lat)>.093 || centre.Local(l.Lat,l.Lon).sqrMagnitude>8500*8500)continue;
                 if(aimed && !view.Contains((Vector3)earth.GetWorldSurfacePosition(l.Lat,l.Lon,lens.Altitude+l.Height*.5),l.Radius+l.Height*.5f+125))continue;
                 var g=Candidate((int)Grid.TileX(l.Lon),(int)Grid.TileY(l.Lat));
                 if(desired.Add(g.Id))wanted.Add(g);
             }
-            for(int i=areas.Count-1;i>=0;i--)if(!desired.Contains(areas[i].G.Id))Remove(i);
+            // The frustum only limits new work. Never evict nearby districts
+            // just because a zoom lens turned away, or a tile boundary crossed.
+            for(int i=areas.Count-1;i>=0;i--){
+                var g=areas[i].G;
+                if(!desired.Contains(g.Id) && !region.Includes(g.X,g.Y,true) &&
+                    !cameraRegion.Includes(g.X,g.Y,true))Remove(i);
+            }
             if(failed.Count>160)failed.Clear();
         }
         void Failed(Job j,Exception e) {
