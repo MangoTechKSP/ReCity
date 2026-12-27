@@ -26,6 +26,8 @@ namespace ReCity
         public const int LidarSize=768;
         public byte[] Lidar,Cover,TreePoints,Ortho,Vision,Lanes;
         public bool Historic;
+        // Set by the scheduler before reading any data. A promoted tile uses a fresh Grid.
+        public bool Distant;
         public int Complexity=2;
         public bool Imagery=true;
         static byte[] Layer(string path,int limit,int multiple) {
@@ -44,14 +46,23 @@ namespace ReCity
         public void ReadCover(string folder){
             Cover=Layer(Path.Combine(folder,"Cover",Id+".wc"),65536,65536);
         }
+        string deferredOrtho;
+        internal byte[] DeferredRoads;
+        internal int DeferredPoints;
+        internal void ReadRoofConstraints(bool required){
+            if(required && deferredOrtho!=null)Ortho=Layer(deferredOrtho,1048576,1048576);
+            deferredOrtho=null;
+        }
         public void ReadLidar(string folder) {
             if(Imagery){
-                Ortho=Layer(Path.Combine(folder,"Ortho",Id+".ort"),1048576,1048576);
+                string pathOrtho=Path.Combine(folder,"Ortho",Id+".ort");
+                if(Distant)deferredOrtho=pathOrtho;
+                else Ortho=Layer(pathOrtho,1048576,1048576);
                 Vision=Layer(Path.Combine(folder,"Vision",Id+".vision"),12000000,1);
                 Lanes=Layer(Path.Combine(folder,"Ortho",Id+".lanes"),4000000,1);
             }
             ReadCover(folder);
-            TreePoints=Layer(Path.Combine(folder,"Trees",Id+".pts"),600000,6);
+            if(!Distant)TreePoints=Layer(Path.Combine(folder,"Trees",Id+".pts"),600000,6);
             string path=Path.Combine(folder,"LiDAR",Id+".agl");
             if(!File.Exists(path))return;
             var data=new byte[LidarSize*LidarSize];
@@ -114,10 +125,14 @@ namespace ReCity
                 case "class": Class=v as string;break;
                 case "subclass": Sub=v as string;break;
                 case "brunnel": Bridge=v as string;break;
+                case "bridge": if(v as string=="yes" || v is bool && (bool)v)Bridge="bridge";break;
+                case "building:part": if(v is string && Sub=="")Sub=(string)v;break;
                 case "oneway": Oneway=v is double ? Math.Sign((double)v) : v as string=="-1"?-1:v as string=="yes"?1:0;break;
                 case "layer": if(v is double)Level=(int)(double)v;break;
                 case "render_height": if(v is double)H=(float)(double)v;break;
                 case "render_min_height": if(v is double)Min=(float)(double)v;break;
+                case "height": if(H==0 && v is double)H=(float)(double)v;break;
+                case "min_height": if(Min==0 && v is double)Min=(float)(double)v;break;
                 case "year": if(v is double)Year=(int)(double)v;break;
                 case "survey": Survey=true;break;
                 case "hide_3d": Hide=v is bool && (bool)v;break;
@@ -173,17 +188,35 @@ namespace ReCity
             }
         }
         public static List<Feature> Read(byte[] data,Grid g) {
-            var features=Decode(data,g);
+            // The cache may append detected roofs after Read returns. Avoid decoding
+            // road polylines on every distant tile just in case a roof cache exists.
+            bool defer=g.Distant && g.Vision==null;
+            var features=Decode(data,g,defer?Layers.Parcels:Layers.All);
+            g.DeferredRoads=defer && g.Imagery?data:null;
             if(g.Vision!=null)foreach(var f in Decode(g.Vision,g))if(f.Layer=="building"){
                 f.FromImage=true;features.Add(f);
             }
-            if(g.Lanes!=null)foreach(var f in Decode(g.Lanes,g))if(f.Layer=="transportation"){
-                f.FromImage=true;features.Add(f);
-            }
-            g.Vision=g.Lanes=null;
+            g.Vision=null;
+            if(!defer)AppendLanes(g,features);
             return features;
         }
-        static List<Feature> Decode(byte[] data,Grid g) {
+        static void AppendLanes(Grid g,List<Feature> features){
+            if(g.Lanes==null)return;
+            foreach(var f in Decode(g.Lanes,g))if(f.Layer=="transportation"){
+                f.FromImage=true;features.Add(f);
+            }
+            g.Lanes=null;
+        }
+        internal static void ResolveExclusions(Grid g,List<Feature> features,bool required){
+            var raw=g.DeferredRoads;
+            g.DeferredRoads=null;
+            g.ReadRoofConstraints(required);
+            if(!required){g.Lanes=null;return;}
+            if(raw!=null)features.AddRange(Decode(raw,g,Layers.Exclusions));
+            AppendLanes(g,features);
+        }
+        enum Layers { All,Parcels,Exclusions }
+        static List<Feature> Decode(byte[] data,Grid g,Layers pass=Layers.All) {
             if(data.Length>2 && data[0]==31 && data[1]==139) {
                 using(var z=new GZipStream(new MemoryStream(data),CompressionMode.Decompress))
                 using(var stream=new MemoryStream()) {
@@ -195,14 +228,22 @@ namespace ReCity
                     data=stream.ToArray();
                 }
             }
-            var result=new List<Feature>();var tile=new Reader(data);int points=0;
+            // Both passes share the same per-tile geometry limit.
+            var result=new List<Feature>();var tile=new Reader(data);
+            int points=pass==Layers.Exclusions?g.DeferredPoints:0;
             while(tile.More) {
                 int t=tile.Int(); if(t!=26){tile.Skip(t);continue;}
                 var r=tile.Block();string layer="";int extent=4096;
                 var keys=new List<string>();var values=new List<object>();var features=new List<Reader>();
                 while(r.More) {
                     int a=r.Int();
-                    if(a==10)layer=r.String();
+                    if(a==10){
+                        layer=r.String();
+                        if(pass!=Layers.All){
+                            bool exclusion=layer=="transportation" || layer=="water";
+                            if(exclusion!=(pass==Layers.Exclusions)){layer="";break;}
+                        }
+                    }
                     else if(a==18)features.Add(r.Block());
                     else if(a==26)keys.Add(r.String());
                     else if(a==34)values.Add(r.Block().Value());
@@ -241,6 +282,7 @@ namespace ReCity
                     if(obj.Paths.Count>0)result.Add(obj);
                 }
             }
+            if(pass==Layers.Parcels)g.DeferredPoints=points;
             return result;
         }
     }

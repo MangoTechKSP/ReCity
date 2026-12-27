@@ -215,7 +215,7 @@ namespace ReCity
         }
         // Refresh a few old quads per frame when new map data arrives. Cleanup queues collider removal.
         public void Changed(Area a) {
-            if(!Ready)return;
+            if(!Ready || a.G.Distant)return;
             try {
                 var all=(IDictionary)dict.GetValue(null);
                 if(all==null)return;

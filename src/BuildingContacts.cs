@@ -36,14 +36,13 @@ namespace ReCity {
             Prune();
             candidates.Clear();nearby.Clear();wanted.Clear();next=0;
         }
-        public void Tick(List<Area> areas,Vessel v,bool ordinary,bool lite,Destruction damage){
+        public void Tick(List<Area> areas,Vessel v,bool ordinary,bool lite){
             Paused=!v || !v.loaded || v.packed || v.srfSpeed>50 || v.heightFromTerrain>1500;
             if(Paused){if(live.Count>0 || candidates.Count>0)Clear();return;}
             foreach(var pair in live){
                 var face=pair.Value;
                 if(!face || (!ordinary && pair.Key.Shell==null) || face.Owner.Rubble.ContainsKey(pair.Key.Stamp))
                     remove.Add(pair.Key);
-                else {face.Damage=damage;face.Lite=lite;}
             }
             Prune();
             if(Time.fixedTime<next)return;
@@ -77,7 +76,7 @@ namespace ReCity {
                 var go=new GameObject("ReCity building contact"){layer=15};
                 go.transform.SetParent(c.Area.Root.transform,false);
                 var face=go.AddComponent<BuildingSurface>();
-                face.Owner=c.Area;face.Lot=c.Lot;face.Damage=damage;face.Lite=lite;
+                face.Owner=c.Area;face.Lot=c.Lot;
                 live.Add(c.Lot,face);
                 face.Mesh=shape.Upload("ReCity collision",true);
                 go.AddComponent<MeshCollider>().sharedMesh=face.Mesh;
@@ -86,30 +85,15 @@ namespace ReCity {
         }
     }
 
-    // Actual contact can precede the centre-of-part sweep on wide parts and wheels.
+    // Solid surfaces exist only while destruction is off.
     public sealed class BuildingSurface:MonoBehaviour {
         internal Area Owner;
         internal Lot Lot;
-        internal Destruction Damage;
         internal Mesh Mesh;
-        internal bool Lite;
         internal void Release(){
-            Damage=null;
             gameObject.SetActive(false);
             if(Mesh)Object.Destroy(Mesh);
             Object.Destroy(gameObject);
-        }
-        void OnCollisionEnter(Collision c){
-            if(Damage==null || !isActiveAndEnabled || c.contactCount==0 || Owner.Rubble.ContainsKey(Lot.Stamp))return;
-            var part=c.collider.GetComponentInParent<Part>();
-            var vessel=part?part.vessel:null;
-            if(!vessel || vessel.isEVA || vessel.packed || !vessel.loaded)return;
-            Vector3 speed=c.relativeVelocity;
-            if(speed.sqrMagnitude<49)return;
-            float energy=.5f*(float)vessel.GetTotalMass()*speed.sqrMagnitude;
-            if(energy<=24)return;
-            var point=transform.InverseTransformPoint(c.GetContact(0).point);
-            Damage.Strike(Owner,Lot,point,transform.InverseTransformDirection(speed),energy,Lite);
         }
     }
 }

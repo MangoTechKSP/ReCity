@@ -30,6 +30,14 @@ class Probe {
         var size=(int)asm.GetType("Parallax.PositionData").GetMethod("Size",flags).Invoke(null,null);
         if(size!=32)throw new Exception("GPU layout");
         var plugin=Assembly.LoadFrom(Path.Combine(roots[3],"ReCity.dll"));
+        var positionApi=plugin.GetType("ReCity.PositionApi",true);
+        foreach(var name in new[]{"Open","IsOpen"}){
+            var entry=positionApi.GetMethod(name,BindingFlags.Public|BindingFlags.Static,null,Type.EmptyTypes,null);
+            if(entry==null || entry.ReturnType!=typeof(bool))throw new Exception("PositionApi."+name);
+        }
+        if(plugin.GetReferencedAssemblies().Any(a=>a.Name=="ReCam") ||
+            !plugin.GetManifestResourceNames().Contains("ReCity.Places.gz"))
+            throw new Exception("Quick Position must work without ReCam");
         var rangeType=plugin.GetType("ReCity.BuildingRange",true);
         Func<double,double,int,object> range=(lat,lon,r)=>Activator.CreateInstance(rangeType,new object[]{lat,lon,r});
         Func<object,int,int,bool,bool> includes=(r,tx,ty,loaded)=>(bool)rangeType.GetMethod("Includes").Invoke(r,new object[]{tx,ty,loaded});
@@ -47,15 +55,30 @@ class Probe {
             throw new Exception("Range hysteresis or dateline");
         foreach(double lat in new[]{0,31.24,51.5,-84.8,84.8}){
             int last=0;
-            for(int r=500;r<=6000;r+=250){
+            for(int r=500;r<=25000;r+=250){
                 object region=range(lat,0,r);
                 int reach=(int)rangeType.GetField("Reach").GetValue(region);
                 int radius=(int)rangeType.GetField("Radius").GetValue(region);
-                if(reach>3 || radius<last || radius>r)throw new Exception("Range bounds");
+                if(reach<1 || reach>120 || radius<last || radius!=r)throw new Exception("Range bounds");
                 last=radius;
             }
         }
-        Console.WriteLine("Building slider: 23 stops, 5 latitudes, 3x3 default, retention, eviction and dateline passed");
+        var gridHeights=new float[49*49];
+        int coarse=(int)rangeType.GetField("CoarseCount").GetRawConstantValue();
+        for(int i=0;i<coarse;i++){
+            int pos=(int)rangeType.GetMethod("CoarseIndex").Invoke(null,new object[]{i});
+            gridHeights[pos]=70+pos%49*2-pos/49*3;
+        }
+        rangeType.GetMethod("Interpolate").Invoke(null,new object[]{gridHeights});
+        for(int i=0;i<gridHeights.Length;i++)if(gridHeights[i]!=70+i%49*2-i/49*3)throw new Exception("Distant height interpolation");
+        var parse=rangeType.GetMethod("TryMetres");
+        foreach(var input in new[]{"500","1201","12345m"," 12.5 km ","25公里","0,5km","0","499","25001","25.02km","-1","1e3","NaN",""}){
+            var values=new object[]{input,0};
+            int expected=input=="500" || input=="0,5km"?500:input=="1201"?1201:input=="12345m"?12345:input==" 12.5 km "?12500:input=="25公里"?25000:0;
+            if((bool)parse.Invoke(null,values)!=(expected>0) || (int)values[1]!=expected)throw new Exception("Typed range "+input);
+        }
+        if((int)rangeType.GetField("Radius").GetValue(range(51.5,0,1201))!=1201)throw new Exception("Manual precision");
+        Console.WriteLine("Building range 500-25000 m, 99 stops, typed metres and km, 5 latitudes, retention and dateline passed");
         Console.WriteLine("Parallax APIs OK. Stride "+size+". Types in ReCity "+plugin.GetTypes().Length);
         string recam=Path.Combine(k,@"GameData\ReCam\Plugins\ReCam.dll");
         if(File.Exists(recam)){

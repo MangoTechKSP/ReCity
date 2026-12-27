@@ -156,6 +156,59 @@ internal static class CacheTest
         }
         Console.WriteLine("Streaming default, five failures, cached access, reset and manual restart passed");
     }
+    static void RetryWindow(){
+        long now=0;
+        int count=0;
+        bool fail=true;
+        using(var gate=new ManualResetEventSlim())
+        using(var s=new Source(Path.Combine(root,"retry"),(url,token)=>{
+            if(url.EndsWith("planet"))return Mock(url,token);
+            int n=Interlocked.Increment(ref count);
+            if(n==6)Check(gate.Wait(3000,token),"probe must not block offline read");
+            if(fail)throw new System.Net.WebException("simulated outage");
+            return tile;
+        },()=>Interlocked.Read(ref now))){
+            Action attempt=()=>{try{s.Read(new Grid(112,101),true);}catch(System.Net.WebException){}};
+            for(int i=0;i<5;i++)attempt();
+            Check(s.Paused && count==5,"backoff entered");
+            Interlocked.Exchange(ref now,29999);s.PollRetry();attempt();
+            Check(count==5,"no traffic before 30 seconds");
+            Interlocked.Exchange(ref now,30000);
+            for(int i=0;i<100;i++)s.PollRetry();
+            Await(()=>count==6,"probe at 30 seconds");
+            attempt();Check(count==6 && s.Paused && !s.Prefetch(0,0,1),"one retry, other requests blocked");
+            gate.Set();
+            Await(()=>!s.RetryInProgress,"failed probe finished");
+            Interlocked.Exchange(ref now,59999);s.PollRetry();Check(count==6,"cooldown renewed");
+            fail=false;
+            Interlocked.Exchange(ref now,60000);s.PollRetry();
+            Await(()=>s.Online && s.Failures==0,"automatic recovery");
+            Check(count==7 && s.Read(new Grid(112,101),false)!=null,"recovery tile cached");
+            fail=true;
+            for(int i=0;i<5;i++)try{s.Read(new Grid(113,101),true);}catch(System.Net.WebException){}
+            Check(s.Paused,"second outage");
+            s.Online=false;
+            Interlocked.Exchange(ref now,120000);s.PollRetry();
+            Check(!s.Online && !s.Paused && s.Read(new Grid(113,101),true)==null && count==12,"explicit opt-out cancels timer");
+        }
+        now=0;count=0;
+        using(var s=new Source(Path.Combine(root,"retry-cancel"),(url,token)=>{
+            if(Interlocked.Increment(ref count)==6){
+                token.WaitHandle.WaitOne(3000);
+                if(token.IsCancellationRequested)Interlocked.Increment(ref count);
+                return Mock(url,token);
+            }
+            throw new System.Net.WebException();
+        },()=>now)){
+            for(int i=0;i<5;i++)try{s.Read(new Grid(113,103),true);}catch(System.Net.WebException){}
+            now=30000;s.PollRetry();
+            Await(()=>count==6,"retry endpoint");
+            s.Online=false;
+            Await(()=>count==7,"aborted in-flight retry");
+            Check(!s.Online && !s.Paused,"late result cannot restore permission");
+        }
+        Console.WriteLine("30 s timer, one concurrent retry, repeated outage, recovery, cancel and offline permission passed");
+    }
     static void Imagery(){
         string dir=Path.Combine(root,"imagery");
         var grid=new Grid(4824,6157);
@@ -191,7 +244,7 @@ internal static class CacheTest
     }
     static void Main(string[] args){
         root=args[0];fixture=args[1];tile=File.ReadAllBytes(fixture);
-        try{Budget();Offline();Areas();Cancel();ConsecutiveFailures();Imagery();Console.WriteLine("CACHE TESTS PASSED");}
+        try{Budget();Offline();Areas();Cancel();ConsecutiveFailures();RetryWindow();Imagery();Console.WriteLine("CACHE TESTS PASSED");}
         finally{
             var parent=Directory.GetParent(Path.GetFullPath(root));
             Guid id;

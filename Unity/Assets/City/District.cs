@@ -5,11 +5,15 @@ using static ReCity.Batch;
 
 namespace ReCity
 {
-    public sealed class District
+    public sealed partial class District
     {
         public const int Pixels=1024;
         public const byte Block=1, Meadow=2, Forest=4, Urban=8, Water=16,Verge=128;
-        public readonly byte[] Mask=new byte[Pixels*Pixels];
+        public readonly byte[] Mask;
+        // Distant parcels only query three predicates. These temporary bit planes
+        // are allocated on first use and discarded before the district is uploaded.
+        uint[] urbanBits,blockedBits,vergeBits;
+        bool imageParcels,streamedParcels;
         public readonly Grid G;
         public readonly Batch Buildings=new Batch(),Roads=new Batch(),Details=new Batch(),Icons=new Batch();
         public readonly Batch Pads=new Batch();
@@ -21,8 +25,11 @@ namespace ReCity
             public readonly Batch Near=new Batch(),Far=new Batch(),Glass=new Batch();
         }
         public readonly List<Structure> Structures=new List<Structure>();
+        static readonly Batch EmptyGlass=new Batch();
         public void Register(Structure part,string name,float ground){
-            var shell=new LandmarkShell(name,part.Near,part.Far,part.Glass);
+            var shell=G.Distant && part.Far.Triangles>0
+                ?new LandmarkShell(name,part.Far,part.Far,EmptyGlass)
+                :new LandmarkShell(name,part.Near,part.Far,part.Glass);
             part.LotId=Housing.AddLandmark(shell,ground);
             Structures.Add(part);
         }
@@ -38,13 +45,15 @@ namespace ReCity
         readonly int[] counts=new int[64];
         public District(Grid g) {
             G=g;half=g.Size*.5f;scale=Pixels/g.Size;Housing=new Housing(g.Size);
+            if(!g.Distant)Mask=new byte[Pixels*Pixels];
             foreach(var l in Landmark.All) {
                 if(l.ModernPlaza && g.Historic)continue;
                 var centre=g.Local(l.Lat,l.Lon);
                 var radius=Vector2.one*l.Radius;
                 if(PlacedSite.Cleared(g,centre-radius,centre+radius))continue;
-                Vector2 p=g.Local(l.Lat,l.Lon);
-                if(Mathf.Max(Math.Abs(p.x),Math.Abs(p.y))<half+(l.Id=="White"?145:l.Radius+20))localMarks.Add(l);
+                // Include the tile buffer. In particular, the eastern foot of Tokyo
+                // Tower crosses the tile seam even though the tower centre does not.
+                if(Mathf.Max(Math.Abs(centre.x),Math.Abs(centre.y))<half+SiteReach(l)+g.Size/16)localMarks.Add(l);
             }
             if(g.Historic)foreach(var t in Classic.Towers){
                 var centre=g.Local(t.Lat,t.Lon);
@@ -54,13 +63,45 @@ namespace ReCity
         }
         public byte Zone(Vector2 p) {
             int x=(int)((p.x+half)*scale),y=(int)((p.y+half)*scale);
-            return x<0||y<0||x>=Pixels||y>=Pixels?Block:Mask[y*Pixels+x];
+            if(x<0||y<0||x>=Pixels||y>=Pixels)return Block;
+            int pixel=y*Pixels+x;
+            if(Mask!=null)return Mask[pixel];
+            // Match the near grid's cover and orthophoto precedence without
+            // expanding the 256x256 land cover into a separate full-size texture.
+            int cover=G.Cover==null?0:G.Cover[(y>>2)*256+(x>>2)];
+            int ortho=G.Ortho==null?0:G.Ortho[pixel];
+            int word=pixel>>5;
+            uint bit=1u<<(pixel&31);
+            byte zone=0;
+            if(cover==50 || (urbanBits!=null && (urbanBits[word]&bit)!=0))zone|=Urban;
+            if((cover==80 && ortho!=1) || (blockedBits!=null && (blockedBits[word]&bit)!=0))zone|=Block;
+            if(ortho==1 || ortho==2 || (ortho!=3 && (cover==10 || cover==95)) ||
+                (vergeBits!=null && (vergeBits[word]&bit)!=0))zone|=Verge;
+            return zone;
+        }
+        static void MarkSpan(ref uint[] plane,int first,int last){
+            if(plane==null)plane=new uint[Pixels*Pixels/32];
+            int start=first>>5,end=last>>5;
+            uint left=uint.MaxValue<<(first&31),right=uint.MaxValue>>(31-(last&31));
+            if(start==end){plane[start]|=left&right;return;}
+            plane[start]|=left;
+            for(int w=start+1;w<end;w++)plane[w]=uint.MaxValue;
+            plane[end]|=right;
         }
         void Span(int row,float a,float b,byte bits) {
             int l=Math.Max(0,(int)((a+half)*scale)),r=Math.Min(Pixels-1,(int)((b+half)*scale));
+            if(Mask==null){
+                if(l>r)return;
+                int first=row*Pixels+l,last=row*Pixels+r;
+                if(bits==Urban)MarkSpan(ref urbanBits,first,last);
+                else if(bits==Block || bits==Water)MarkSpan(ref blockedBits,first,last);
+                else if(bits==Forest || bits==Verge)MarkSpan(ref vergeBits,first,last);
+                return;
+            }
             for(int x=l;x<=r;x++)Mask[row*Pixels+x]|=bits;
         }
         internal void Circle(Vector2 p,float rad,byte bits) {
+            if(G.Distant && !imageParcels)return;
             int l=Math.Max(0,(int)((p.y-rad+half)*scale)),r=Math.Min(Pixels-1,(int)((p.y+rad+half)*scale));
             for(int i=l;i<=r;i++) {
                 float dz=(i+.5f)/scale-half-p.y;
@@ -77,6 +118,11 @@ namespace ReCity
         }
         // Even-odd scan conversion. The same rings form both the roof and the scatter mask.
         void Fill(List<List<Vector2>> paths,byte bits,float roof=0,int colour=0) {
+            bool rasterize=!G.Distant || bits==Urban || imageParcels;
+            // A rotated rectangular footprint would otherwise be sliced into
+            // three strips. Preserve concave outlines and courtyards exactly.
+            if(G.Distant && colour!=0 && paths.Count==1 && SimpleRoof(paths[0],roof,colour))colour=0;
+            if(!rasterize && colour==0)return;
             var edges=new List<Edge>();
             foreach(var ring in paths) {
                 var last=ring[ring.Count-1];
@@ -87,6 +133,7 @@ namespace ReCity
             }
             if(edges.Count==0)return;
             edges.Sort((a,b)=>a.lo.CompareTo(b.lo));
+            if(!rasterize){Roof(edges,Buildings,roof,colour);return;}
             var active=new List<Edge>();var hits=new List<float>();
             int k=0;
             for(int i=Math.Max(0,(int)((edges[0].lo+half)*scale));i<Pixels;i++) {
@@ -102,6 +149,18 @@ namespace ReCity
             }
             if(colour==0)return;
             Roof(edges,Buildings,roof,colour);
+        }
+        bool SimpleRoof(List<Vector2> ring,float y,int tint){
+            int count=ring.Count;
+            if(count!=3 && count!=4)return false;
+            for(int i=0;i<count;i++){
+                var a=ring[(i+1)%count]-ring[i];
+                var b=ring[(i+2)%count]-ring[(i+1)%count];
+                if(a.y*b.x-a.x*b.y<=.0001f)return false;
+            }
+            if(count==3)Buildings.Tri(P(ring[0],y),P(ring[1],y),P(ring[2],y),tint,6);
+            else Buildings.Face(P(ring[0],y),P(ring[1],y),P(ring[2],y),P(ring[3],y),tint,6);
+            return true;
         }
         static void Roof(List<Edge> edges,Batch target,float roof,int colour){
             var active=new List<Edge>();
@@ -208,18 +267,11 @@ namespace ReCity
                 for(int x=0;x<=nx;x++)for(int y=0;y<=ny;y++){
                     var probe=r[0]+axis*(x/(float)nx)+across*(y/(float)ny);
                     if((Zone(probe)&(Block|Water|Forest|Verge))!=0)return;
-                    foreach(var site in localMarks)if(site.Contains(probe-G.Local(site.Lat,site.Lon)))return;
                 }
             }
-            if(G.Historic && Classic.InPlaza(G,ctr))return;
-            if(!G.Historic && G.X==4823 && G.Y==6160)
-                foreach(var site in Classic.Towers)if((ctr-G.Local(site.Lat,site.Lon)).sqrMagnitude<31*31)return;
             bool ancientPlaza=false;
             foreach(var l in localMarks) {
-                var pos=G.Local(l.Lat,l.Lon);
-                if((l.Id=="Tikal" || l.Id=="TikalII") && (ctr-pos).sqrMagnitude<160*160)ancientPlaza=true;
-                if(l.Contains(ctr-pos) || (l!=Landmark.Brooklyn && l.Id!="Oculus" && f.H>85 && (pos-ctr).magnitude<l.Radius+12))return;
-                if(l.Id=="White" && Mathf.Abs(ctr.x-pos.x)<113 && Mathf.Abs(ctr.y-pos.y)<71)return;
+                if((l.Id=="Tikal" || l.Id=="TikalII") && (ctr-G.Local(l.Lat,l.Lon)).sqrMagnitude<160*160)ancientPlaza=true;
             }
             var random=new System.Random(unchecked((int)(ctr.x*51)*7919+(int)(ctr.y*57)));
             float height=f.H;
@@ -251,7 +303,11 @@ namespace ReCity
                 if(f.Min==0)height=Mathf.Min(height,6);
                 style=0;c=0x736f62;roof=0x898573;
             }
-            float floor=f.Min>0?G.H(ctr)+f.Min:low-2.5f,top=high+height;
+            float baseY=G.H(ctr),floor=f.Min>0?baseY+f.Min:low-2.5f,top=high+height;
+            if(height>=24 && !ElevatedSpan(f)){
+                float bottom=Foundation(paths,Mathf.Min(low,baseY));
+                if(f.Min==0 || !Housing.Supported(paths,min,max,floor,baseY))floor=bottom;
+            }
             int key=Housing.Add(paths,min,max,floor,top,high,area,c,roof,style);
             Buildings.Seed=Details.Seed=key;
             foreach(var ring in paths) {
@@ -259,17 +315,19 @@ namespace ReCity
                 foreach(var b in ring) {
                     float len=(b-a).magnitude;
                     if(len>.05f) {
-                        int n=Math.Max(1,(int)(len/4));
-                        for(int j=0;j<=n;j++)Circle(Vector2.Lerp(a,b,(float)j/n),3.4f,Block);
+                        if(!G.Distant || imageParcels){
+                            int n=Math.Max(1,(int)(len/4));
+                            for(int j=0;j<=n;j++)Circle(Vector2.Lerp(a,b,(float)j/n),3.4f,Block);
+                        }
                         Buildings.Face(P(a,floor),P(b,floor),P(b,top),P(a,top),c,style,len,top-floor,floor-high);
-                        if(!ancientPlaza && G.Complexity>0 && area>180 && len>4 && height>5)
+                        if(!G.Distant && !ancientPlaza && G.Complexity>0 && area>180 && len>4 && height>5)
                             Details.Face(P(a,top),P(b,top),P(b,top+.52f),P(a,top+.52f),roof);
                     }
                     a=b;
                 }
             }
             Fill(paths,Block,top,roof);
-            if(!ancientPlaza && G.Complexity>=2 && area>320 && paths.Count==1 && height>7 && Fits(r,ctr,3))
+            if(!G.Distant && !ancientPlaza && G.Complexity>=2 && area>320 && paths.Count==1 && height>7 && Fits(r,ctr,3))
                 new Equipment(Details,P(ctr,top)).Build();
         }
         float FromRaster(List<List<Vector2>> paths,Vector2 min,Vector2 max) {
@@ -335,9 +393,10 @@ namespace ReCity
                     int n=Mathf.CeilToInt(len/3);
                     for(int i=0;i<=n;i++){
                         var at=Vector2.Lerp(a,b,(float)i/n);
-                        Circle(at,width*.5f+2.6f,Verge);
+                        if(!G.Distant || streamedParcels)Circle(at,width*.5f+2.6f,Verge);
                         Circle(at,width*.5f+.38f,Block);
                     }
+                    if(G.Distant)continue;
                     for(int i=0;i<parts;i++) {
                         Vector2 p=Vector2.Lerp(a,b,(float)i/parts),q=Vector2.Lerp(a,b,(i+1f)/parts);
                         if(i==0)p-=dir*Math.Min(width*.16f,.86f);
@@ -354,8 +413,15 @@ namespace ReCity
             }
         }
         public void Build(List<Feature> data) {
-            if(G.Sites!=null)data=PlacedSite.ClearRoads(G,data);
-            if(G.Cover!=null)for(int i=0;i<G.Cover.Length;i++){
+            if(G.Distant){
+                foreach(var feature in data)if(feature.Layer=="building"){
+                    imageParcels|=feature.FromImage || feature.StreamedRoof;
+                    streamedParcels|=feature.StreamedRoof;
+                }
+                Map.ResolveExclusions(G,data,imageParcels);
+            }
+            if(G.Sites!=null && (!G.Distant || imageParcels))data=PlacedSite.ClearRoads(G,data);
+            if(!G.Distant && G.Cover!=null)for(int i=0;i<G.Cover.Length;i++){
                 int type=G.Cover[i];
                 byte flag=type==10||type==95?Forest:type==30?Meadow:type==50?Urban:type==80?Water:(byte)0;
                 if(flag==0)continue;
@@ -363,7 +429,7 @@ namespace ReCity
                 for(int row=0;row<4;row++,a+=Pixels)
                     Mask[a]=Mask[a+1]=Mask[a+2]=Mask[a+3]=flag;
             }
-            if(G.Ortho!=null)for(int i=0;i<Mask.Length;i++){
+            if(!G.Distant && G.Ortho!=null)for(int i=0;i<Mask.Length;i++){
                 int type=G.Ortho[i];
                 if(type==1)Mask[i]=(byte)((Mask[i]&~(Water|Meadow))|Forest);
                 else if(type==2)Mask[i]=(byte)((Mask[i]&~(Meadow|Forest))|Verge);
@@ -374,6 +440,13 @@ namespace ReCity
                     if(f.H>=3 && f.H<200 && (f.H!=5 || f.Survey))foreach(var path in f.Paths) {
                         int i=Cell(path[0]);sums[i]+=f.H;counts[i]++;
                     }
+                } else if(G.Distant){
+                    // Roads only participate in rejecting overlapping image detections.
+                    if(f.Layer=="transportation"){if(imageParcels)Road(f);}
+                    else if(f.Layer=="water"){if(imageParcels)Fill(f.Paths,Water);}
+                    else if(f.Class=="residential" || f.Class=="commercial" || f.Class=="industrial" || f.Class=="retail")Fill(f.Paths,Urban);
+                    else if(streamedParcels && (f.Class=="wood" || f.Class=="forest"))Fill(f.Paths,Forest);
+                    else if(imageParcels && (f.Class=="runway" || f.Class=="aerodrome" || f.Class=="pitch" || f.Class=="parking"))Fill(f.Paths,Block);
                 } else if(f.Layer=="transportation")Road(f);
                 else if(f.Layer=="water")Fill(f.Paths,Water);
                 else if(f.Class=="wood" || f.Class=="forest")Fill(f.Paths,Forest);
@@ -381,24 +454,17 @@ namespace ReCity
                 else if(f.Class=="residential" || f.Class=="commercial" || f.Class=="industrial" || f.Class=="retail")Fill(f.Paths,Urban);
                 else if(f.Class=="runway" || f.Class=="aerodrome" || f.Class=="pitch" || f.Class=="parking")Fill(f.Paths,Block);
             }
-            foreach(var f in data)if(f.Layer=="building") {
-                List<List<Vector2>> rings=null;
-                foreach(var path in f.Paths) {
-                    bool outer=Area(path)>0;
-                    if(outer) {
-                        if(rings!=null)Building(f,rings);
-                        rings=null;
-                    }
-                    var clipped=Clip(path);if(clipped.Count<3)continue;
-                    if(outer)rings=new List<List<Vector2>>{clipped};
-                    else if(rings!=null)rings.Add(clipped);
-                }
-                if(rings!=null)Building(f,rings);
-                if(Buildings.V.Count>1900000)throw new InvalidOperationException("District vertex budget");
-            }
-            foreach(var l in localMarks) {
+            var prepared=PrepareSites();
+            BuildParcels(data);
+            // No scatter pass follows a distant build. Retain only the lots and geometry.
+            urbanBits=blockedBits=vergeBits=null;
+            imageParcels=streamedParcels=false;
+            for(int index=0;index<localMarks.Count;index++) {
+                var l=localMarks[index];
                 var p=G.Local(l.Lat,l.Lon);
-                if(l.Id=="Apple") {
+                if(G.Distant){
+                    if(prepared[index]==null)continue;
+                }else if(l.Id=="Apple") {
                     // The courtyard straddles a tile boundary. Keep its mapped trees in both halves.
                     for(int i=0;i<256;i++) {
                         float a=i*Mathf.PI/128;
@@ -418,15 +484,14 @@ namespace ReCity
                 }else Circle(p,l.Radius,Block);
                 if((int)Grid.TileX(l.Lon)==G.X && (int)Grid.TileY(l.Lat)==G.Y) {
                     Vector3 anchor=P(p,l==Landmark.Brooklyn?0:G.H(p));
-                    var part=new Structure();
-                    if(l==Classic.Towers[0] || l==Classic.Towers[1]){
-                        if(l==Classic.Towers[0])Classic.BuildPlaza(this,anchor);
-                        Classic.Tower(part.Near,anchor,l,false);
-                        Classic.Tower(part.Far,anchor,l,true);
-                    }else{
-                        new Landmark(part.Near,anchor,l,false,part.Glass).Build();
-                        new Landmark(part.Far,anchor,l,true).Build();
+                    var part=prepared[index];
+                    if(l==Classic.Towers[0])Classic.BuildPlaza(this,anchor);
+                    if(!G.Distant || part.Far.Triangles==0){
+                        if(l==Classic.Towers[0] || l==Classic.Towers[1])Classic.Tower(part.Near,anchor,l,false);
+                        else new Landmark(part.Near,anchor,l,false,part.Glass).Build();
+                        if(l!=Landmark.Brooklyn)Footings(part.Near,anchor.y);
                     }
+                    if(l!=Landmark.Brooklyn)Footings(part.Far,anchor.y);
                     Register(part,l.Id,anchor.y);
                     Special++;
                 }
@@ -436,11 +501,11 @@ namespace ReCity
                 var p=G.Local(site.Lat,site.Lon);
                 if(PlacedSite.Cleared(G,p-Vector2.one*34,p+Vector2.one*34))continue;
                 var centre=P(p,G.H(p));
-                new ReflectingPool(Icons,centre,site.Angle,false);
+                if(!G.Distant)new ReflectingPool(Icons,centre,site.Angle,false);
                 new ReflectingPool(FarIcons,centre,site.Angle,true);
                 Circle(p,40,Block);
             }
-            if(G.Rules!=null)foreach(var rule in G.Rules) {
+            if(!G.Distant && G.Rules!=null)foreach(var rule in G.Rules) {
                 var center=G.Local(rule.Lat,rule.Lon);
                 if(Math.Max(Math.Abs(center.x),Math.Abs(center.y))>half+rule.Radius)continue;
                 int south=Math.Max(0,(int)((center.y-rule.Radius+half)*scale));
@@ -459,11 +524,40 @@ namespace ReCity
                 }
             }
             if(G.Sites!=null)PlacedSite.Build(this);
-            Lamps=StreetLights.Build(this,data);
-            Foliage.Scatter(this);
+            if(!G.Distant){
+                Lamps=StreetLights.Build(this,data);
+                Foliage.Scatter(this);
+                foreach(var landmark in localMarks)
+                    if(landmark.Id=="Pentagon")CourtTrees(landmark);
+            } else Plants.Clear(); // Placed trees also need to wait for the visible near canopy.
             Canopy=new Canopy(Plants,G.Size);
-            Flow=new Traffic(G,data);
+            Flow=new Traffic(G,G.Distant?EmptyRoads:data);
             G.Lidar=G.TreePoints=G.Cover=G.Ortho=null;
         }
+        // Plant only inside the open pentagonal court. The five fan-shaped
+        // planting beds leave both radial paths and the centre lawn clear.
+        void CourtTrees(Mark building){
+            var centre=G.Local(building.Lat,building.Lon);
+            if(Mathf.Abs(centre.x)+72>half || Mathf.Abs(centre.y)+72>half)return;
+            var rand=new System.Random(745);
+            for(int i=0;i<5;i++){
+                float angle=building.Angle-i*72*Mathf.Deg2Rad;
+                var axis=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+                var radial=new Vector2(-axis.y,axis.x);
+                for(int j=0;j<7;j++){
+                    float r=37+j%3*12+(float)rand.NextDouble()*4;
+                    var p=centre+radial*r+axis*(j<3?-6f:j<6?6f:30f);
+                    if(PlacedSite.Cleared(G,p-Vector2.one*2,p+Vector2.one*2))continue;
+                    bool clear=false;
+                    if(G.Rules!=null)foreach(var rule in G.Rules)if(rule.Flag==0 &&
+                        (p-G.Local(rule.Lat,rule.Lon)).sqrMagnitude<rule.Radius*rule.Radius){clear=true;break;}
+                    if(clear)continue;
+                    int x=(int)((p.x+half)*scale),y=(int)((p.y+half)*scale);
+                    Mask[y*Pixels+x]=Meadow;
+                    Plants.Add(new Plant{Position=P(p,G.H(centre)+.36f),Kind=0,Size=.59f+.34f*(float)rand.NextDouble(),Yaw=rand.Next(360)});
+                }
+            }
+        }
+        static readonly List<Feature> EmptyRoads=new List<Feature>();
     }
 }

@@ -84,6 +84,26 @@ namespace ReCity {
             return id;
         }
         int Cell(float x)=>Mathf.Clamp((int)(x*factor+N*.5f),0,N-1);
+        // Look up a supporting lower volume using the same spatial index as collisions.
+        // A narrow tower can sit inside a wider podium, or cantilever beyond it.
+        internal bool Supported(List<List<Vector2>> paths,Vector2 min,Vector2 max,float floor,float ground){
+            bool At(Vector2 p){
+                var list=buckets[Cell(p.x)+Cell(p.y)*N];
+                if(list==null)return false;
+                foreach(var lot in list){
+                    if(lot.Shell!=null || lot.Floor>=floor-.5f || lot.Top<floor-.75f ||
+                        lot.Top<=ground || p.x<=lot.Min.x || p.x>=lot.Max.x || p.y<=lot.Min.y || p.y>=lot.Max.y)continue;
+                    if(lot.Contains(p))return true;
+                }
+                return false;
+            }
+            Vector2 centre=(min+max)*.5f;
+            if(At(centre))return true;
+            var ring=paths[0];
+            for(int i=0;i<ring.Count;i+=Math.Max(1,ring.Count/12))
+                if(At(Vector2.Lerp(ring[i],centre,.12f)))return true;
+            return false;
+        }
         public int Add(List<List<Vector2>> paths,Vector2 min,Vector2 max,float floor,float top,float foundation,float area,int wall,int roof,int style){
             if(All.Count>=65534)throw new InvalidOperationException("House index budget");
             var l=new Lot{Id=All.Count+1,Min=min,Max=max,Floor=floor,Top=top,Base=foundation,Area=area,Wall=wall,Roof=roof,

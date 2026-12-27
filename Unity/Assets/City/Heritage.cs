@@ -30,6 +30,13 @@ namespace ReCity
             int brown=tokyo?0xca4d32:0x896344;
             for(int s=0;s<4;s++) {
                 float angle=s*1.570796f;
+                if(tokyo){
+                    // Independent concrete pedestals keep the open space between legs.
+                    var foot=Rotate(V(40,0,40),angle);
+                    Box(15.4f,15.4f,-6.5f,.75f,0x85827b,0,foot.x,foot.z);
+                    Box(14.9f,14.9f,.75f,1.04f,0xb2aca2,0,foot.x,foot.z);
+                    if(!far)Box(13.9f,13.9f,1.04f,1.32f,0x8c4336,0,foot.x,foot.z);
+                }
                 for(int k=1;k<ys.Length;k++) {
                     float a=rs[k-1]*(tokyo?.76f:1),b=rs[k]*(tokyo?.76f:1);
                     float y=ys[k-1],z=ys[k],ra=.14f*a+.35f,rb=.14f*b+.35f;
@@ -43,7 +50,7 @@ namespace ReCity
                         var t=Rotate(p+Rotate(V(-rb,0,rb),phi),angle);
                         Beam(u,w,ra*.115f+.24f,colour,j==0?5:0);
                         Beam(u,v,.34f,colour);
-                        int divisions=k>5?5:3;
+                        int divisions=far?1:k>5?5:3;
                         for(int n=0;n<divisions;n++) {
                             float lo=(float)n/divisions,hi=(n+1f)/divisions;
                             Beam(Vector3.Lerp(u,w,lo),Vector3.Lerp(v,t,hi),.2f,colour,0,3);
@@ -211,23 +218,7 @@ namespace ReCity
                 Quad(V(22,5,27*Mathf.Sin(a)),V(22,5,27*Mathf.Sin(b)),E(i+1,43.5f,5),E(i,43.5f,5),0xd8bf9f);
             }
         }
-        void Shells() {
-            Box(105,165,-6,12,0xba9e7c);
-            for(int lane=0;lane<2;lane++)for(int j=0;j<4;j++){
-                float x=lane==0?-23:23,z=54-j*34-(lane==0?0:12);
-                float h=(j==1?53:j==2?40:26)*(lane==0?1:.82f);
-                for(int i=0;i<24;i++) {
-                    float a=i*Mathf.PI/24,b=(i+1)*Mathf.PI/24;
-                    var p=V(x+22*Mathf.Cos(a),12+h*Mathf.Sin(a),z+13*Mathf.Sin(a));
-                    var q=V(x+22*Mathf.Cos(b),12+h*Mathf.Sin(b),z+13*Mathf.Sin(b));
-                    var root=V(x,12,z-32);
-                    m.Tri(World(root),World(q),World(p),White);
-                    m.Tri(World(root),World(p),World(q),White);
-                    Quad(V(p.x,12,z),V(q.x,12,z),q,p,Dark,3);
-                    Beam(root,p,.24f,Pale,0,3);
-                }
-            }
-        }
+        void Shells() {SydneyOpera();}
         void Gate() {
             Box(66,28,-4,10,0x9d3525);
             for(int x=-2;x<=2;x++)Box(4,29,0,7,Dark,0,12*x);

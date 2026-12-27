@@ -64,6 +64,11 @@ Shader "ReCity/City"
             return sky;
         }
         #define ATLAS(tex,coord) UNITY_SAMPLE_TEX2D_SAMPLER(tex,_Curtain,coord)
+        #ifdef UNITY_SEPARATE_TEXTURE_SAMPLER
+            #define RC_WALL(tex,uv,dx,dy) tex.SampleGrad(sampler_Curtain,uv,dx,dy)
+        #else
+            #define RC_WALL(tex,uv,dx,dy) tex2Dgrad(tex,uv,dx,dy)
+        #endif
         float noise21(float2 p) {
             float3 p3=frac(float3(p.xyx)*float3(.1031,.1030,.0973));
             p3+=dot(p3,p3.yzx+33.33);
@@ -184,7 +189,7 @@ Shader "ReCity/City"
                 float rib=rcStripe(bay.x,.43,fw.x);
                 float ledge=rcStripe(bay.y,.18,fw.y);
                 float pane=(1-rib)*(1-.63*ledge);
-                float lit=step(.59,noise21(floor(bay/float2(4,1))+seed));
+                float lit=step(.59,noise21(floor(bay/float2(4,1))+round(seed)));
                 o.Albedo=kind==25?lerp(base*.87,float3(.15,.2,.24),pane):base*(.67+.72*rib);
                 o.Emission=reflected(R,env,.85)*.26*pane+
                     (kind==25?night*pane*lerp(lit,.41,rcDistant(fw/float2(4,1))):0)*float3(.96,.74,.47);
@@ -198,26 +203,35 @@ Shader "ReCity/City"
                 seed=round(seed);
                 bool glass=kind>=3;
                 float2 cell=p/float2(kind==1?2.9:kind==2?2.55:1.65,glass?3.9:3.25);
-                float2 fw=fwidth(cell);
+                float2 dx=ddx(cell),dy=ddy(cell);
+                float2 fw=abs(dx)+abs(dy);
                 float2 span=glass?float2(.942,kind==4?.684:.908):float2(kind==1?.546:.64,.646);
                 float win=rcStripe(cell.x-.5,span.x,fw.x)-.74*rcStripe(cell.x-.5,.033,fw.x);
                 float pane=saturate(win)*rcStripe(cell.y-.5,span.y,fw.y);
                 float2 idx=floor(cell);
                 float farBlend=rcDistant(fw);
-                float h=noise21(idx+seed), row=lerp(noise21(float2(seed,idx.y)),.5,rcDistant(fw.yy));
+                float h=noise21(idx+seed), row=noise21(float2(seed,idx.y));
                 float2 distort=(frac(cell)-.5)*.006+(float2(h,row)-.5)*.004;
                 float3 reflection=reflected(R+float3(distort.x,distort.y,0)*(1-farBlend),env+distort*(1-farBlend),glass?.35:1.1);
-                float2 facade;
+                // The baked blinds and mullions can beat against the analytic
+                // window pattern even when the procedural frames are filtered.
+                // Widen the mip footprint only on the undersampled axis.
+                // Differentiate before adding the per-building atlas offset.
+                float2 period=glass?float2(14,5.22):(kind==1?float2(8,5.44):float2(6,4.77));
+                float2 spread=(1+1.2*smoothstep(.16,.53,fw))/period;
+                dx*=spread;dy*=spread;
                 if(glass) {
-                    facade=(cell+float2(fmod(abs(seed),14),0))/float2(14,5.22);
-                    float3 sheet=UNITY_SAMPLE_TEX2D(_Curtain,facade).rgb;
+                    float2 facade=(cell+float2(fmod(abs(seed),14),0))/period;
+                    float3 sheet=RC_WALL(_Curtain,facade,dx,dy).rgb;
                     float3 tint=lerp(1,base*1.76,.78);
-                    o.Albedo=sheet*tint*(.62+.04*row)*lerp(.72,1,pane);
+                    o.Albedo=sheet*tint*(.62+.04*lerp(row,.5,rcDistant(fw.yy)))*lerp(.72,1,pane);
                     o.Emission=reflection*tint*(.39+.44*edgeF)*(.26+.74*pane);
                 } else {
                     float3 wall;
-                    if(kind==1)wall=ATLAS(_Apartment,float2((cell.x+fmod(seed,8))/8,.075+cell.y/5.44)).rgb;
-                    else wall=ATLAS(_Classic,float2((cell.x+fmod(seed,6))/6,.146+cell.y/4.77)).rgb;
+                    float2 facade=(cell+float2(fmod(seed,period.x),0))/period;
+                    facade.y+=kind==1?.075:.146;
+                    if(kind==1)wall=RC_WALL(_Apartment,facade,dx,dy).rgb;
+                    else wall=RC_WALL(_Classic,facade,dx,dy).rgb;
                     o.Albedo=wall*lerp(1,base*1.48,.81);
                     o.Emission=reflection*pane*(.16+.26*edgeF);
                 }
@@ -232,6 +246,20 @@ Shader "ReCity/City"
                 lamp=lerp(lamp,float3(.88,.93,1),smoothstep(.86,.95,suite)*(glass?1:.22));
                 float shade=.68+.32*smoothstep(h*.6-.5*fw.y-.001,h*.6+.5*fw.y+.001,frac(cell.y));
                 float3 distant=glass?float3(.292,.215,.144):float3(.132,.09,.052);
+                // A window can be smaller than a pixel while its two-bay
+                // suite and the floor above remain legible. Integrate suite
+                // occupancy at the projected pixel bounds before fading to
+                // the city mean. Use the same building seed as the close view.
+                float2 groupFW=fw/float2(2,1);
+                float groupWeight=1-smoothstep(.26,.78,max(groupFW.x,groupFW.y));
+                UNITY_BRANCH if(night>.001 && farBlend*groupWeight>.001){
+                    float2 suiteUV=cell/float2(2,1)-.5;
+                    float2 group=floor(suiteUV)+seed;
+                    float2 mix=saturate((frac(suiteUV)-.5)/max(.075,groupFW*1.26)+.5);
+                    float occupied=lerp(lerp(noise21(group),noise21(group+float2(1,0)),mix.x),
+                                        lerp(noise21(group+float2(0,1)),noise21(group+1),mix.x),mix.y);
+                    distant*=1+(occupied-.5)*groupWeight*.94;
+                }
                 o.Emission+=night*pane*lerp(lamp*lit*shade*(.46+.59*row),distant,farBlend);
                 o.Occlusion=lerp(.54,1,smoothstep(-.4,6,p.y));
             } else if(kind==5) {

@@ -61,28 +61,36 @@ public static class CityBuild
         int count=0,buildings=0,roads=0,landmarks=0,plants=0,measured=0,estimates=0,max=0;
         int lidar=0,pins=0,registered=0,covered=0,imageCount=0,ortho=0,extras=0;
         var csv=new List<string>{"tile,buildings,nyc_heights,estimated,roads,landmarks,trees,triangles,lidar,tree_inventory,registered_drawable,imagery"};
-        foreach(string p in Directory.GetFiles(Path.Combine(data,"Atlas"),"*.rcz")) {
+        var files=Directory.GetFiles(Path.Combine(data,"Atlas"),"*.rcz");
+        Array.Sort(files,StringComparer.Ordinal);
+        var tileStats=new string[files.Length];
+        var dataFolder=data; // Application.dataPath is a main-thread Unity API.
+        System.Threading.Tasks.Parallel.For(0,files.Length,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=4},index=>{
+            var p=files[index];
             var xy=Path.GetFileNameWithoutExtension(p).Split('-');
             var g=new Grid(int.Parse(xy[0]),int.Parse(xy[1]));
             var d=new District(g);
-            var bytes=Tile(g);
-            if(g.Ortho!=null)ortho++;
-            if(g.Vision!=null)extras++;
-            if(g.Cover!=null)covered++;
+            g.ReadLidar(dataFolder);
+            var bytes=File.ReadAllBytes(p);
+            bool hasOrtho=g.Ortho!=null,hasVision=g.Vision!=null,hasCover=g.Cover!=null;
             int points=g.TreePoints==null?0:g.TreePoints.Length/6;
-            pins+=points;
-            d.Build(Map.Read(bytes,g));registered+=d.Registered;
-            imageCount+=d.Inferred;
+            d.Build(Map.Read(bytes,g));
             foreach(var plant in d.Plants)Require((d.Zone(new Vector2(plant.Position.x,plant.Position.z))&17)==0,"Tree in exclusion");
             foreach(var batch in new[]{d.Buildings,d.Details,d.Icons,d.Roads})
                 foreach(var v in batch.V)Require(v.sqrMagnitude<30000000,"Bad vertex "+p);
             int tris=d.Buildings.Triangles+d.Roads.Triangles+d.Icons.Triangles+d.Details.Triangles+d.Glazing.Triangles+d.Structures.Sum(t=>t.Near.Triangles+t.Glass.Triangles);
-            lidar+=d.Laser;
-            csv.Add(string.Join(",",g.Id,d.Count,d.Measured,d.Estimated,d.Routes,d.Special,d.Plants.Count,tris,d.Laser,points,d.Registered,d.Inferred));
-            max=Math.Max(max,tris);count++;buildings+=d.Count;roads+=d.Routes;measured+=d.Measured;estimates+=d.Estimated;
-            landmarks+=d.Special;plants+=d.Plants.Count;
-            if(count%50==0){GC.Collect();Debug.Log("ReCity checked "+count+" tiles");}
-        }
+            tileStats[index]=string.Join(",",g.Id,d.Count,d.Measured,d.Estimated,d.Routes,d.Special,d.Plants.Count,tris,d.Laser,points,d.Registered,d.Inferred);
+            lock(tileStats){
+                if(hasOrtho)ortho++;
+                if(hasVision)extras++;
+                if(hasCover)covered++;
+                pins+=points;registered+=d.Registered;imageCount+=d.Inferred;lidar+=d.Laser;
+                max=Math.Max(max,tris);count++;buildings+=d.Count;roads+=d.Routes;measured+=d.Measured;estimates+=d.Estimated;
+                landmarks+=d.Special;plants+=d.Plants.Count;
+                if(count%50==0)Debug.Log("ReCity checked "+count+" tiles");
+            }
+        });
+        csv.AddRange(tileStats);
         var normal=new Grid(4823,6160);
         Require(!normal.Historic,"Classic skyline should default to off");
         foreach(bool retro in new[]{false,true}){
@@ -302,7 +310,8 @@ public static class CityBuild
     }
     public static void Run() {Build(false);}
     public static void RecheckCanopy(){Build(true);}
-    static void Build(bool canopyOnly) {
+    public static void ReleaseChecks(){Build(false,true);}
+    static void Build(bool canopyOnly,bool checksOnly=false) {
         Directory.CreateDirectory("Build");Directory.CreateDirectory(output);
         ContactCheck.Run();
         LightFootprintCheck.Run();
@@ -353,6 +362,7 @@ public static class CityBuild
         SkyCheck.Run(skyHistoryShader,mat,glass,sky);
         EffectsCheck.Run(ab,mat,sky,output);
         TimberCheck.Run(leaf,sky,output);
+        if(!checksOnly){
         Preview(mat,"White",new Vector3(57,24,76),new Vector3(0,9,0));
         Preview(mat,"White",new Vector3(57,24,76),new Vector3(0,9,0),"-snow");
         Preview(mat,"White",new Vector3(51,2.8f,60),new Vector3(34,6.05f,55),"-frost");
@@ -444,6 +454,7 @@ public static class CityBuild
         Preview(mat,"Tongariki",new Vector3(-48,12,60),Vector3.up*5);
         Preview(mat,"Exhibition",new Vector3(-88,45,-154),Vector3.up*24);
         Preview(mat,"Beehive",new Vector3(67,48,-101),Vector3.up*32);
+        }
         Validate();
         Require(!ShaderUtil.ShaderHasError(shader) && !ShaderUtil.ShaderHasError(leaf.shader) && !ShaderUtil.ShaderHasError(glass.shader),"Shader diagnostic");
         File.Copy("Build/recity.bundle",Path.Combine(data,"recity.bundle"),true);

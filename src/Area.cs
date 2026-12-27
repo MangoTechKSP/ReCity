@@ -37,6 +37,27 @@ namespace ReCity
         byte[] hidden;
         public readonly int Buildings,Routes,Landmarks,Estimated,Survey,Laser;
         public readonly byte[] Flags;
+        internal sealed class Burn {
+            internal Scorch Pattern;
+            internal int Seed;
+            internal Mesh Mesh;
+            internal float Born;
+        }
+        internal List<Burn> Burns;
+        internal void RemoveBurns(int? seed=null){
+            if(Burns==null)return;
+            for(int i=Burns.Count-1;i>=0;i--){
+                var b=Burns[i];
+                if(seed.HasValue && b.Seed!=seed.Value)continue;
+                Object.Destroy(b.Mesh);Burns.RemoveAt(i);
+            }
+            if(Burns.Count==0)Burns=null;
+        }
+        internal float CharAt(Vector2 p,float now){
+            float heat=0;
+            foreach(var b in Burns)heat=Mathf.Max(heat,b.Pattern.Burn(p)*Mathf.Clamp01((now-b.Born)*.52f));
+            return heat;
+        }
         readonly List<Mesh> meshes=new List<Mesh>();
         readonly MeshRenderer roads,boxes,detail,marks,farMarks,windows;
         bool closeUp;
@@ -51,24 +72,30 @@ namespace ReCity
             Root.layer=15;
             Rebase(body);
             try {
-                Mask=new Texture2D(1024,1024,TextureFormat.R8,false,true){name="ReCity zones "+G.Id,filterMode=FilterMode.Point};
-                Mask.LoadRawTextureData(Flags);Mask.Apply(false,true);
+                if(Flags!=null){
+                    Mask=new Texture2D(District.Pixels,District.Pixels,TextureFormat.R8,false,true){name="ReCity zones "+G.Id,filterMode=FilterMode.Point};
+                    Mask.LoadRawTextureData(Flags);Mask.Apply(false,true);
+                }
                 if(d.Pads.Triangles>0){
                     var pad=Create(d.Pads,"Site surface");
                     pad.shadowCastingMode=ShadowCastingMode.Off;
                     pad.gameObject.AddComponent<MeshCollider>().sharedMesh=pad.GetComponent<MeshFilter>().sharedMesh;
                 }
-                marks=Create(d.Icons,"Landmarks");roads=Create(d.Roads,"Roads");
+                if(!G.Distant || d.FarIcons.Triangles==0)marks=Create(d.Icons,"Landmarks");
+                roads=Create(d.Roads,"Roads");
                 farMarks=Create(d.FarIcons,"Distant landmarks");
                 windows=Create(d.Glazing,"Glazing");
                 if(windows){windows.sharedMaterial=glass;windows.shadowCastingMode=ShadowCastingMode.Off;}
                 if(d.Structures.Count>0){
                     structures=new Dictionary<int,StructureRenderers>();
                     foreach(var part in d.Structures){
+                        // Imported models may have no far mesh. Keep their original
+                        // geometry instead of dropping the site at the LOD boundary.
+                        bool farOnly=G.Distant && part.Far.Triangles!=0;
                         var renderer=new StructureRenderers{
-                            Near=Create(part.Near,"Landmark"),
+                            Near=farOnly?null:Create(part.Near,"Landmark"),
                             Far=Create(part.Far,"Distant landmark"),
-                            Glass=Create(part.Glass,"Landmark glazing")
+                            Glass=farOnly?null:Create(part.Glass,"Landmark glazing")
                         };
                         if(renderer.Glass){
                             renderer.Glass.sharedMaterial=glass;
@@ -88,7 +115,7 @@ namespace ReCity
             go.GetComponent<MeshFilter>().sharedMesh=mesh;
             var r=go.GetComponent<MeshRenderer>();r.sharedMaterial=mat;
             r.receiveShadows=true;
-            r.shadowCastingMode=label=="Roads"?ShadowCastingMode.Off:ShadowCastingMode.On;
+            r.shadowCastingMode=G.Distant || label=="Roads"?ShadowCastingMode.Off:ShadowCastingMode.On;
             r.lightProbeUsage=LightProbeUsage.Off;r.reflectionProbeUsage=ReflectionProbeUsage.Off;
             return r;
         }
@@ -155,7 +182,7 @@ namespace ReCity
             if(roads && roads.enabled!=showRoads)roads.enabled=showRoads;
             if(boxes) {
                 if(boxes.enabled!=showBlocks)boxes.enabled=showBlocks;
-                var cast=!lite || dist<1200?ShadowCastingMode.On:ShadowCastingMode.Off;
+                var cast=!G.Distant && (!lite || dist<1200)?ShadowCastingMode.On:ShadowCastingMode.Off;
                 if(boxes.shadowCastingMode!=cast)boxes.shadowCastingMode=cast;
             }
             if(marks) {
@@ -166,7 +193,7 @@ namespace ReCity
                 if(windows && windows.enabled!=near)windows.enabled=near;
             }
             if(structures!=null)foreach(var part in structures.Values){
-                if(part.Damaged)continue;
+                if(part.Damaged || (!part.Near && !part.Glass))continue;
                 float limit=(part.Close?2280f:2150f)*view.Zoom*DetailScale;
                 var bounds=part.Near?part.Near.bounds:part.Glass.bounds;
                 bool near=!part.Far || bounds.SqrDistance(view.Origin)<limit*limit;
@@ -178,7 +205,7 @@ namespace ReCity
             if(detail)detail.enabled=showBlocks && dist<(lite?900:1900);
         }
         public void Dispose() {
-            Repair();
+            RemoveBurns();Repair();
             if(Root){Root.SetActive(false);Object.Destroy(Root);}
             foreach(var mesh in meshes)Object.Destroy(mesh);
             if(Mask)Object.Destroy(Mask);
@@ -187,10 +214,10 @@ namespace ReCity
     internal sealed class Grove:IDisposable
     {
         readonly Material mat;
-        readonly Mesh[] models=new Mesh[14];
-        readonly Matrix4x4[][] draws=new Matrix4x4[14][];
-        readonly int[] counts=new int[14];
-        readonly int[] triangles=new int[14];
+        readonly Mesh[] models=new Mesh[15];
+        readonly Matrix4x4[][] draws=new Matrix4x4[15][];
+        readonly int[] counts=new int[15];
+        readonly int[] triangles=new int[15];
         const int CloseLimit=3;
         readonly Matrix4x4[] crowns=new Matrix4x4[CloseLimit];
         readonly int[] types=new int[CloseLimit];
@@ -205,8 +232,8 @@ namespace ReCity
         public Grove(Material material) {
             mat=material;
             for(int i=0;i<models.Length;i++){
-                var b=i<10?new Batch():Timber.Model(i-10);
-                if(i<10)new Foliage(b).Model(i);
+                var b=i<10 || i==14?new Batch():Timber.Model(i-10);
+                if(i<10 || i==14)new Foliage(b).Model(i);
                 triangles[i]=b.Triangles;
                 models[i]=b.Upload("ReCity plant "+i);draws[i]=new Matrix4x4[Limit];
             }
@@ -215,7 +242,7 @@ namespace ReCity
             if(counts[i]==0)return;
             DrawCalls++;Faces+=counts[i]*triangles[i];
             Graphics.DrawMeshInstanced(models[i],0,mat,draws[i],counts[i],null,
-                (i<3 || i>=8)?ShadowCastingMode.On:ShadowCastingMode.Off,true,15,null,LightProbeUsage.Off,null);
+                (i<3 || i>=8 && i<14)?ShadowCastingMode.On:ShadowCastingMode.Off,true,15,null,LightProbeUsage.Off,null);
             counts[i]=0;
         }
         void Put(int i,Vector3 p,float yaw,float scale,Matrix4x4 world) {
@@ -246,6 +273,7 @@ namespace ReCity
             float limit=lite?920:1640,tuft=lite?32:55;
             int reach=lite?12:19;
             foreach(var a in areas) {
+                if(a.G.Distant)continue;
                 var root=a.Root.transform;
                 Vector3 cam=root.InverseTransformPoint(view.Focus);
                 var g=a.G;float half=g.Size*.5f;
@@ -299,6 +327,7 @@ namespace ReCity
                 }
                 if(placedOnly || Mathf.Max(Mathf.Abs(cam.x),Mathf.Abs(cam.z))>half+57 || Mathf.Abs(cam.y-g.H(new Vector2(cam.x,cam.z)))>57 ||
                     (view.Focus-view.Origin).sqrMagnitude>1 && !view.Near(view.Focus,82))continue;
+                float now=Time.time;
                 int u=(int)(cam.x/3),v=(int)(cam.z/3);
                 for(int x=u-reach;x<=u+reach;x++)for(int z=v-reach;z<=v+reach;z++) {
                     uint n=Mix(unchecked((uint)(x*731523+z*374761393+g.X)));
@@ -313,6 +342,10 @@ namespace ReCity
                     float d=(cam-point).sqrMagnitude;if(d>tuft*tuft || !view.Contains(world.MultiplyPoint3x4(point),2))continue;
                     float fade=Mathf.Clamp01((tuft-Mathf.Sqrt(d))/14);
                     int id=n%41==0?4:3;
+                    if(id==3 && a.Burns!=null){
+                        float burn=a.CharAt(p,now);
+                        if(burn>.25f+.26f*((n>>16)&255)/255f)id=14;
+                    }
                     Grass++;
                     Put(id,point,n%360,fade*(.7f+((n>>16)&255)*.0035f),world);
                 }

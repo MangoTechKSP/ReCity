@@ -10,7 +10,7 @@ namespace ReCity {
             public Vector3 C,Velocity,Axis,Move,Pivot;
             public int First,End;
             public float Wait,Angle,Spin,Bottom,Ground;
-            public bool Asleep,Frozen;
+            public bool Asleep,Frozen,Chip,Released,Landed;
         }
         readonly List<Frag> pieces=new List<Frag>();
         readonly List<Vector3> vertices=new List<Vector3>(),normals=new List<Vector3>();
@@ -302,7 +302,7 @@ namespace ReCity {
             }
             var centreFloor=grid.H(Flat(centre));
             pieces.Add(new Frag{C=centre,First=first,End=m.V.Count,Velocity=v,Axis=a,
-                Spin=(Rand()-.5f)*(chip?950:structure==4?22:structure==2?128:heavy?57:230),Wait=time,Ground=centreFloor,
+                Chip=chip,Spin=(Rand()-.5f)*(chip?950:structure==4?22:structure==2?128:heavy?57:230),Wait=time,Ground=centreFloor,
                 Bottom=chip?.04f:heavy?.18f+Rand()*.38f+Mathf.Clamp((centre.y-lot.Base)*.093f,0,4):.13f+Rand()*Mathf.Min(3,.26f*(lot.Top-lot.Base)),Pivot=centre});
         }
         public void Advance(float dt){
@@ -312,10 +312,19 @@ namespace ReCity {
                 float step=Mathf.Min(1f/50,end-Age);Age+=step;
                 for(int i=0;i<pieces.Count;i++){
                     var b=pieces[i];if(b.Asleep || b.Wait>Age)continue;
+                    if(!b.Released){
+                        b.Released=true;
+                        if(!b.Chip && b.C.y-b.Ground>1.5f)Cloud(b.C,false,0);
+                    }
                     b.Velocity.y-=9.81f*step;b.Velocity*=1-.095f*step;
                     b.Move+=b.Velocity*step;b.Angle+=b.Spin*step;b.Pivot=b.C+b.Move;
                     b.Ground=grid.H(Flat(b.Pivot));
                     if(b.Pivot.y<=b.Ground+b.Bottom && b.Velocity.y<0){
+                        if(!b.Landed){
+                            b.Landed=true;
+                            if(!b.Chip && b.Velocity.y< -3.5f)
+                                Cloud(V(b.Pivot.x,b.Ground+.8f,b.Pivot.z),true,-b.Velocity.y);
+                        }
                         b.Move.y=b.Ground+b.Bottom-b.C.y;
                         b.Velocity=V(.59f*b.Velocity.x,-.19f*b.Velocity.y,.59f*b.Velocity.z);
                         b.Spin*=.44f;
@@ -358,7 +367,87 @@ namespace ReCity {
         public void Sync(Mesh mesh){
             mesh.SetVertices(m.V);mesh.SetNormals(m.Normals);mesh.RecalculateBounds();
         }
-        public Batch Dust(){
+        // Two bounded sets of billboards in the existing fire draw. Their
+        // positions and birth times change only on fracture or first impact.
+        // Replaying a previously visited tile never allocates any of them.
+        Batch smoke;
+        Housing streets;
+        HashSet<int> gone;
+        // Steer the low current toward an open street using existing lot
+        // buckets. Probe only on birth, without allocating physics objects.
+        float Passage(Vector3 point,ref Vector2 heading,float distance){
+            if(streets==null || !full)return 1;
+            var side=new Vector2(-heading.y,heading.x);
+            float best=-1,run=1;
+            var direction=heading;
+            for(int i=0;i<5;i++){
+                float signed=i%2==0?-1:1;
+                var test=i==0?heading:i<=2?.6f*heading+signed*.8f*side:signed*side;
+                var end=point+Batch.P(test*distance,0);
+                end.y=grid.H(Flat(end))+1;
+                streets.First(point,end,gone,out float fraction);
+                float score=Mathf.Min(1,fraction)*(i==0?1:i<=2?.84f:.71f);
+                if(score>best){best=score;direction=test;run=Mathf.Clamp01(fraction);}
+                if(best>.87f)break;
+            }
+            heading=direction;
+            return run;
+        }
+        int cloudStart,releaseSlots,impactSlots;
+        float nextRelease,nextImpact;
+        bool smokeDirty;
+        public int ReleasePuffs{get;private set;}
+        public int ImpactPuffs{get;private set;}
+        public Vector3 Ignition{get;private set;}
+        public float SmokeEnd{get;private set;}=FirePlume.Duration;
+        void ReserveSmoke(Batch batch){
+            smoke=batch;
+            cloudStart=smoke.V.Count;
+            releaseSlots=full?(quality==2?40:quality==1?24:12):6;
+            impactSlots=full?(quality==2?48:quality==1?28:14):9;
+            var randomSeed=new System.Random(lot.Stamp^0x72491);
+            for(int i=0;i<releaseSlots+impactSlots;i++){
+                var p=Batch.P(lot.Centre,i<releaseSlots?lot.Top:lot.Base);
+                smoke.Seed=10000; // not born
+                smoke.Face(p,p+Vector3.right*.01f,p+(Vector3.right+Vector3.up)*.01f,p+Vector3.up*.01f,
+                    randomSeed.Next(0x1000000),i<releaseSlots?6:7,1,1);
+            }
+        }
+        void Cloud(Vector3 point,bool landing,float speed){
+            if(smoke==null)return;
+            // Space the bursts over the front, keeping room for late failures
+            // at the foot of a tower. Never produce dust on repeated bounces.
+            float spread=Progressive?ReleaseDelay(lot.Base):1.65f;
+            int slot;
+            if(landing){
+                if(Age<nextImpact || ImpactPuffs>=impactSlots)return;
+                nextImpact=Age+(Progressive?spread*.33f:1.7f)/impactSlots;
+                slot=releaseSlots+ImpactPuffs++;
+            }else{
+                if(Age<nextRelease || ReleasePuffs>=releaseSlots)return;
+                nextRelease=Age+spread*.81f/releaseSlots;
+                slot=ReleasePuffs++;
+            }
+            var outward=Flat(point)-lot.Centre;
+            float turn=slot*2.399963f;
+            if(outward.sqrMagnitude<1)outward=new Vector2(Mathf.Cos(turn),Mathf.Sin(turn));
+            outward.Normalize();
+            float scale=full?Mathf.Clamp(.62f+Mathf.Sqrt(lot.Area)*.012f+(lot.Top-lot.Base)*.0018f,.75f,2.25f):.54f;
+            if(landing)scale*=Mathf.Clamp(.76f+speed*.008f,.8f,1.32f);
+            // The normal is a data channel for in-plane ejection and scale.
+            float run=landing?Passage(point,ref outward,scale*36):1;
+            smoke.StartCloud(cloudStart+4*slot,point,V(outward.x,scale,outward.y),Age,point.y-grid.H(Flat(point)),run);
+            SmokeEnd=Mathf.Max(SmokeEnd,Age+(landing?24:15));
+            smokeDirty=true;
+        }
+        public void SyncSmoke(Mesh target){
+            if(!smokeDirty || !target)return;
+            var bounds=target.bounds;
+            smoke.SyncClouds(target);target.bounds=bounds;
+            smokeDirty=false;
+        }
+        public Batch Dust(Housing neighbours=null,HashSet<int> destroyed=null){
+            streets=neighbours;gone=destroyed;
             var puff=new Batch();
             for(int i=0;i<(full?54:12);i++){
                 float a=i*2.39996f;
@@ -379,7 +468,9 @@ namespace ReCity {
                     for(int j=piece.First;j<piece.End;j++)moving[j]=true;
                 groundPoint=FirePlume.Support(m,moving,impact,groundPoint);
             }
+            Ignition=groundPoint;
             FirePlume.Add(puff,impact,groundPoint,full,quality);
+            ReserveSmoke(puff);
             return puff;
         }
     }

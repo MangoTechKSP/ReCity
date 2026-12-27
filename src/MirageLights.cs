@@ -23,6 +23,8 @@ namespace ReCity {
             }
         }
         sealed class Snapshot {
+            // A 25 km view plus the outer tile and its projecting structures.
+            const double FocusDegrees=.27;
             readonly DistrictData[] data;
             readonly bool blocks;
             readonly double lat,lon,metres;
@@ -35,28 +37,47 @@ namespace ReCity {
                 var list=new List<DistrictData>(areas.Count);
                 // Unwrap longitude about the camera, including long lenses whose
                 // focus can be many kilometres from the vessel.
-                double south=90,north=-90,west=180,east=-180,margin=0;
+                double south=90,north=-90,west=180,east=-180;
                 foreach(var a in areas) {
                     var g=a.G;
                     if(a.Housing.All.Count==0 || (!blocks && a.Landmarks==0))continue;
                     double d=g.Lon-focusLon;
                     d-=360*Math.Round(d/360);
-                    if(Math.Abs(g.Lat-focusLat)>.19 || Math.Abs(d*g.Cos)>.19){
+                    if(Math.Abs(g.Lat-focusLat)>FocusDegrees || Math.Abs(d*g.Cos)>FocusDegrees){
                         // Never dilute street-scale coverage to span an ocean.
                         split=true;continue;
                     }
                     south=Math.Min(south,g.Lat);north=Math.Max(north,g.Lat);
                     west=Math.Min(west,d);east=Math.Max(east,d);
-                    margin=Math.Max(margin,a.Housing.Reach);
                     list.Add(new DistrictData{Grid=g,Houses=a.Housing,
                         Ruins=a.Destroyed.Count==0?null:new HashSet<int>(a.Destroyed)});
                 }
                 data=list.ToArray();
                 if(data.Length==0)return;
                 lat=.5*(north+south);lon=focusLon+.5*(east+west);
-                double reach=Grid.Rad*Grid.R*Math.Max(north-south,(east-west)*Math.Cos(lat*Grid.Rad));
-                metres=Math.Ceiling((reach+2*margin+240)/256)*256;
-                size=metres<=4200?512:metres<=7200?768:metres<=14300?1024:1536;
+                // Project the entire tile including protruding landmark bounds.
+                // At high latitudes the northern and southern limits bow, so a
+                // centre-to-centre distance plus half a tile can miss a corner.
+                double reach=0,phi=lat*Grid.Rad;
+                foreach(var area in data){
+                    var g=area.Grid;
+                    double span=area.Houses.Reach/g.Size;
+                    double low=Grid.Latitude(g.Y+.5+span)*Grid.Rad;
+                    double high=Grid.Latitude(g.Y+.5-span)*Grid.Rad;
+                    double maxCos=Math.Cos(Math.Max(0,Math.Max(low,-high)));
+                    double d=(g.Lon-lon)*Grid.Rad;
+                    double angle=Math.Abs(Math.IEEERemainder(d,2*Math.PI))+span*2*Math.PI/Grid.N;
+                    double x=maxCos*Math.Sin(angle);
+                    double y=Math.Max(Math.Abs(low-phi),Math.Abs(high-phi))+
+                        Math.Abs(Math.Sin(phi))*maxCos*(1-Math.Cos(angle));
+                    reach=Math.Max(reach,Grid.R*Math.Max(x,y));
+                }
+                // Two clear texels beyond the 110 m falloff keep bilinear samples
+                // at the shader's outer clamp from creating a hard seam.
+                double side=2*(reach+LightFootprint.Outer);
+                metres=Math.Ceiling(side*512/508/256)*256;
+                size=metres<=4200?512:metres<=7200?768:metres<=14300?1024:
+                    metres<=22500?1536:metres<=30720?2048:metres<=46080?3072:4096;
             }
             public bool Empty=>data.Length==0;
             public bool Current(List<Area> areas,bool ordinary,double focusLat,double focusLon,bool allowMore=false) {
@@ -67,21 +88,21 @@ namespace ReCity {
                     if(split){
                         double d=a.G.Lon-focusLon;
                         d-=360*Math.Round(d/360);
-                        if(Math.Abs(a.G.Lat-focusLat)>.19 || Math.Abs(d*a.G.Cos)>.19)continue;
+                        if(Math.Abs(a.G.Lat-focusLat)>FocusDegrees || Math.Abs(d*a.G.Cos)>FocusDegrees)continue;
                     }
                     if(k<data.Length && data[k].Matches(a))k++;
                     else if(!allowMore)return false;
                 }
                 return k==data.Length;
             }
-            public byte[] Raster(){
-                var pixels=new LightFootprint(size,lat,lon,metres);
+            public byte[] Raster(LightFootprint.Buffers storage){
+                var pixels=new LightFootprint(size,lat,lon,metres,storage);
                 foreach(var d in data)pixels.Draw(d.Grid,d.Houses,d.Ruins,blocks);
                 return pixels.Finish();
             }
             public void Apply(ref Texture2D tex,byte[] pixels){
                 if(!tex || tex.width!=size) {
-                    if(tex)Object.Destroy(tex);
+                    Release(tex);
                     tex=new Texture2D(size,size,TextureFormat.R8,false,true){
                         name="ReCity built-up streets",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear,
                         hideFlags=HideFlags.HideAndDontSave
@@ -98,6 +119,13 @@ namespace ReCity {
             }
         }
 
+        static void Release(Texture2D tex){
+            if(!tex)return;
+            if(Application.isPlaying)Object.Destroy(tex);
+            else Object.DestroyImmediate(tex);
+        }
+
+        LightFootprint.Buffers reuse;
         Snapshot active,queued;
         Task<byte[]> worker;
         Texture2D texture;
@@ -123,17 +151,19 @@ namespace ReCity {
                 if(active!=null && active.Current(areas,blocks,lat,lon))return;
                 float now=Time.realtimeSinceStartup;
                 if(now<next)return;
-                next=now+.22f;
+                next=now+(areas.Count>80?.85f:areas.Count>35?.45f:.22f);
                 queued=new Snapshot(areas,blocks,lat,lon);
                 if(queued.Empty){Clear();return;}
-                worker=Task.Run(queued.Raster);
+                var storage=reuse??(reuse=new LightFootprint.Buffers());
+                var work=queued;
+                worker=Task.Run(()=>work.Raster(storage));
             } catch(Exception e){
                 failed=true;Dispose();
                 Debug.LogWarning("[ReCity] Mirage coverage disabled: "+e);
             }
         }
         public void Clear(){
-            queued=null;
+            queued=null;reuse=null;
             if(active==null)return;
             Shader.SetGlobalVector(Centre,Vector4.zero);
             active=null;
@@ -141,7 +171,7 @@ namespace ReCity {
         public void Dispose(){
             Clear();
             Shader.SetGlobalTexture(Mask,null);
-            if(texture)Object.Destroy(texture);
+            Release(texture);
             texture=null;
         }
     }

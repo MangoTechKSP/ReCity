@@ -4,21 +4,33 @@ using System.Collections.Generic;
 namespace ReCity {
     // Worker-owned R8 coverage. Pixel (0,0) is the southwest corner.
     public sealed class LightFootprint {
-        const double Solid=9, Outer=32;
-        const int Infinity=1000000000;
+        public const double Solid=80, Outer=110;
+        // Zero denotes empty space. A seed has value one, its neighbours
+        // store one plus their horizontal distance. The 4K case needs 32 MiB.
+        const ushort Seed=1;
         readonly int size,stride,border;
         readonly double metres,radiusPixels,lon,sinLat,cosLat;
         readonly byte[] image;
-        readonly int[] distances;
+        readonly ushort[] distances;
+        readonly int[] sites,costs,low,high;
+        readonly double[] starts;
         bool dirty;
         double tileScale,mercator,delta;
         struct Point { public double X,Y; }
         struct Edge { public Point A,B; public double Slope; }
         Edge[] edges=new Edge[16];
         double[] crossings=new double[16];
-        int count,first,last,seed;
+        int count,first,last;
 
-        public LightFootprint(int size,double centreLat,double centreLon,double sideMetres){
+        // A single Mirage worker owns this storage until the R8 upload completes.
+        // At 4096px this avoids about 48 MiB of garbage per moving snapshot.
+        public sealed class Buffers {
+            internal ushort[] Distances;
+            internal byte[] Pixels;
+        }
+        public LightFootprint(int size,double centreLat,double centreLon,double sideMetres)
+            :this(size,centreLat,centreLon,sideMetres,new Buffers()){}
+        public LightFootprint(int size,double centreLat,double centreLon,double sideMetres,Buffers reuse){
             if(size<1)throw new ArgumentOutOfRangeException(nameof(size));
             if(!(sideMetres>0)||double.IsInfinity(sideMetres))throw new ArgumentOutOfRangeException(nameof(sideMetres));
             this.size=size;
@@ -31,9 +43,20 @@ namespace ReCity {
             // this texture. Bound scratch space for very small preview areas.
             border=(int)Math.Min(512,Math.Ceiling(Outer/metres)+1);
             stride=checked(size+2*border);
-            distances=new int[checked(stride*stride)];
-            image=new byte[checked(size*size)];
-            for(int i=0;i<distances.Length;i++)distances[i]=Infinity;
+            int n=checked(stride*stride);
+            if(reuse.Distances==null || reuse.Distances.Length<n || reuse.Distances.Length/2>n)
+                reuse.Distances=new ushort[n];
+            else Array.Clear(reuse.Distances,0,n);
+            distances=reuse.Distances;
+            sites=new int[stride];
+            costs=new int[stride];
+            low=new int[stride];high=new int[stride];
+            starts=new double[stride];
+            if(reuse.Pixels==null || reuse.Pixels.Length!=size*size)
+                reuse.Pixels=new byte[checked(size*size)];
+            else Array.Clear(reuse.Pixels,0,reuse.Pixels.Length);
+            image=reuse.Pixels;
+            for(int i=0;i<stride;i++)low[i]=stride;
         }
 
         // Invert Grid.Local's scaled Web Mercator coordinates, then take the
@@ -57,9 +80,6 @@ namespace ReCity {
             if(sinLat*Math.Sin(lat)+cosLat*grid.Cos*Math.Cos(delta)<=0)return;
             foreach(var lot in housing.All){
                 if((!blocks&&lot.Shell==null)||(destroyed!=null&&destroyed.Contains(lot.Stamp)))continue;
-                // Tiny park kiosks should not extinguish a whole clearing.
-                // Keep the footprint opaque while reducing only its fringe.
-                seed=lot.Shell==null && lot.Area<110 ? (int)(3*Solid/metres) : 0;
                 if(lot.Shell!=null){
                     // A shell's broad phase is a box. Only mesh faces should
                     // darken the ground, including thin bridges and open rings.
@@ -114,8 +134,10 @@ namespace ReCity {
         void Span(int y,double a,double b){
             if(a>b){double t=a;a=b;b=t;}
             if(b<0||a>=stride)return;
-            int end=y*stride+(int)Math.Min(b,stride-1);
-            for(int i=y*stride+(int)Math.Max(a,0);i<=end;i++)distances[i]=Math.Min(distances[i],seed);
+            int start=(int)Math.Max(a,0),end=(int)Math.Min(b,stride-1);
+            low[y]=Math.Min(low[y],start);high[y]=Math.Max(high[y],end);
+            int row=y*stride;
+            for(int i=start;i<=end;i++)distances[row+i]=Seed;
             dirty=true;
         }
         void Fill(){
@@ -138,25 +160,61 @@ namespace ReCity {
 
         public byte[] Finish(){
             if(!dirty)return image;
-            // Two 3-4 chamfer sweeps. The sentinel frame is one pixel thick.
-            // Distance values stay valid upper bounds when Draw adds seeds.
+            // Exact separable Euclidean transform. A chamfer approximation can
+            // expose several metres of the protected zone on diagonal streets.
+            // Only actual seeds are one, so later Draw calls can safely add lots.
             var d=distances;
-            for(int y=1;y<stride-1;y++)for(int i=y*stride+1,end=i+stride-2;i<end;i++){
-                if(d[i]==0)continue;
-                d[i]=Math.Min(d[i],Math.Min(Math.Min(d[i-1],d[i-stride])+3,
-                            Math.Min(d[i-stride-1],d[i-stride+1])+4));
+            int firstRow=stride,lastRow=-1,firstCol=stride,lastCol=-1;
+            for(int y=0;y<stride;y++){
+                if(low[y]>high[y])continue;
+                firstRow=Math.Min(firstRow,y);lastRow=y;
+                int lo=Math.Max(0,low[y]-border),hi=Math.Min(stride-1,high[y]+border);
+                firstCol=Math.Min(firstCol,lo);lastCol=Math.Max(lastCol,hi);
+                int start=y*stride+lo,end=y*stride+hi,lastSeed=start-border-1;
+                for(int i=start;i<=end;i++){
+                    if(d[i]==Seed){lastSeed=i;continue;}
+                    int dx=i-lastSeed;
+                    d[i]=(ushort)(dx>border?0:dx+1);
+                }
+                lastSeed=end+border+1;
+                for(int i=end;i>=start;i--){
+                    if(d[i]==Seed){lastSeed=i;continue;}
+                    int dx=lastSeed-i;
+                    if(dx<=border && (d[i]==0 || d[i]>dx+1))d[i]=(ushort)(dx+1);
+                }
             }
-            for(int y=stride-2;y>=1;y--)for(int i=y*stride+stride-2,end=y*stride;i>end;i--){
-                if(d[i]==0)continue;
-                d[i]=Math.Min(d[i],Math.Min(Math.Min(d[i+1],d[i+stride])+3,
-                            Math.Min(d[i+stride-1],d[i+stride+1])+4));
-            }
-            double unit=metres/3;
-            for(int y=0;y<size;y++){
-                int offset=(y+border)*stride+border;
-                for(int x=0;x<size;x++){
-                    double t=(Outer-d[offset+x]*unit)/(Outer-Solid);
-                    image[y*size+x]=t<=0?(byte)0:t>=1?(byte)255:(byte)(255*t*t*(3-2*t)+.5);
+            double solid2=Solid*Solid/(metres*metres),outer2=Outer*Outer/(metres*metres);
+            for(int x=Math.Max(0,firstCol-border);x<size && x+border<=lastCol;x++){
+                // The lower envelope of dx²+(y-site)² gives the nearest occupied
+                // pixel down each column. Reuse the same two O(stride) work arrays.
+                int col=x+border,top=-1;
+                for(int y=firstRow;y<=lastRow;y++){
+                    int dx=d[col+y*stride]-1;
+                    if(dx<0)continue;
+                    int cost=dx*dx;
+                    if(cost>=outer2)continue;
+                    double cut=double.NegativeInfinity;
+                    while(top>=0){
+                        int prev=sites[top];
+                        cut=.5*((y+prev)+(double)(cost-costs[top])/(y-prev));
+                        if(cut>starts[top])break;
+                        top--;
+                    }
+                    sites[++top]=y;
+                    costs[top]=cost;
+                    starts[top]=top==0?double.NegativeInfinity:cut;
+                }
+                if(top<0)continue;
+                int k=0,begin=Math.Max(border,sites[0]-border),end=Math.Min(border+size,sites[top]+border+1);
+                for(int y=begin,output=x+(begin-border)*size;y<end;y++,output+=size){
+                    while(k<top && starts[k+1]<=y)k++;
+                    int dy=y-sites[k],squared=dy*dy+costs[k];
+                    if(squared<=solid2)image[output]=255;
+                    else if(squared>=outer2)image[output]=0;
+                    else{
+                        double t=(Outer-Math.Sqrt(squared)*metres)/(Outer-Solid);
+                        image[output]=(byte)(255*t*t*(3-2*t)+.5);
+                    }
                 }
             }
             dirty=false;

@@ -11,19 +11,27 @@ ReCity 在飞行场景里按实际楼体生成一张灰度遮罩。Mirage 的兼
 
 ## 覆盖与更新
 
-普通建筑按外轮廓和内院填充，地标依远景三角网格投影，因此桥面、环形建筑和实体楼房可分别处理。常规楼体外约 9 米仍然全遮，到约 32 米渐变回原夜光。小型建筑的渐变带更窄。像素宽度随加载范围变化，边缘会有数米偏差。公园和水面若无建筑覆盖会保留 Mirage 本身的表现。
+普通建筑按外墙和内院轮廓投影，地标按远景网格的三角面投影。距离从最近的建筑轮廓向外量，桥面、环形建筑和小型亭子都使用同一规则。
 
-相机目标附近的地块在同一张纹理上绘制。远距离 ReCam 拍摄以取景目标附近的地块为主，不把分隔数十公里的两个城市压在同一张图中。新增、替换或移除地块，隐藏普通楼房，或完全摧毁及修复建筑后，后台工作线程会更新覆盖。局部受损仍保留楼体对应的遮罩。关闭城市、进入地图、切换天体或离开飞行场景时立即解除遮罩。
+| 距离 | Mirage 地表夜光 |
+| --- | --- |
+| 建筑下方及周围 80 米以内 | 完全关闭 |
+| 80 至 110 米 | 平滑恢复，95 米处约为原亮度的一半 |
+| 超过 110 米 | 保留原亮度 |
+
+相邻建筑的遮罩取最近距离，街道、内院、公园和水面也会受附近楼体影响。宽阔空地在所有楼体覆盖范围外的部分仍保留原夜光。距离计算使用遮罩上的欧氏距离，实际过渡位置受纹理分辨率影响。视野跨度越大，每个像素代表的地面距离越长。
+
+相机目标附近的地块共用一张 512 至 4096 像素宽的单通道纹理。使用 25 公里建筑范围时，计算区域还覆盖边缘地块伸出的部分。ReCam 远摄以取景目标为中心，避免把相隔很远的两个城市挤进同一张图。新增、替换或移除地块，隐藏普通楼房，或完全摧毁及修复建筑后，后台工作线程会更新覆盖。局部受损仍保留楼体对应的遮罩。关闭城市、进入地图、切换天体或离开飞行场景时立即解除遮罩。
 
 ## 从本地源码构建与回退
 
-下载 [ReCity 1.1.1 源码](https://github.com/MangoTechKSP/ReCity/archive/refs/tags/1.1.1.zip)，并准备与所装 Mirage 版本相同的 Unity 源工程。解压后在 ReCity 源码根目录运行[构建脚本](https://github.com/MangoTechKSP/ReCity/blob/1.1.1/tools/mirage-coverage.ps1)。将源工程和 Unity 路径替换为本机对应的位置。脚本只操作新建的临时工程。
+从 [ReCity 发布页](https://github.com/MangoTechKSP/ReCity/releases) 选择与所装版本匹配的源码，并准备与所装 Mirage 版本相同的 Unity 源工程。解压后在 ReCity 源码根目录运行下方命令。将源工程和 Unity 路径替换为本机对应的位置。脚本只操作新建的临时工程。
 
 ```powershell
 .\tools\mirage-coverage.ps1 -UpstreamRoot ..\Mirage-eox-tls -Unity 'E:\MangoTech\unity\2019.4.18f1\Editor\Unity.exe'
 ```
 
-输出目录中的 `AssetBundles/StandaloneWindows/MirageTerrain-windows.unity3d` 是本地兼容包。可将构建时生成的临时工程目录作为 `-PatchedProject` 传给 `tools/mirage-check.ps1`，在编辑器中核对程序加载、地表投影、昼夜门控和退出还原。生成的灰度图中黑色表示遮住 Mirage，白色表示保留。
+输出目录中的 `AssetBundles/StandaloneWindows/MirageTerrain-windows.unity3d` 是本地兼容包。可将构建时生成的临时工程目录作为 `-PatchedProject` 传给 `tools/mirage-check.ps1`，在独立编辑器工程中验证小建筑、日期变更线、高纬度、远摄、25 公里视野边缘、昼夜切换和退出还原。纽约与上海的灰度图中，黑色表示遮住 Mirage，白色表示保留。
 
 退出 KSP 后先将原 `GameData/Mirage/Shaders/MirageTerrain-windows.unity3d` 备份到 GameData 之外，再用构建产物替换同名文件。不要把两个 Windows 版本同时留在着色器目录。回退时退出 KSP 并恢复备份文件即可。升级 Mirage 后应使用匹配新版本的源码重新构建。
 

@@ -7,6 +7,7 @@ namespace ReCity
         static readonly Mark[] AmericasSet={
             new Mark("Corcovado","里约基督像",-22.95194,-43.21056,16,38,-87),
             new Mark("USCapitol","美国国会大厦",38.8898,-77.0091,124,88,90),
+            new Mark("Pentagon","五角大楼",38.871000,-77.055962,242,23.5f,8.16f),
             new Mark("Kukulkan","库库尔坎金字塔",20.682889,-88.568611,41,30,-19),
             new Mark("Costanera","圣地亚哥大塔",-33.41694,-70.60667,40,300,13),
             new Mark("Biosphere","蒙特利尔生物圈",45.5140917,-73.5314944,39,62,24),
@@ -22,6 +23,7 @@ namespace ReCity
             switch(l.Id) {
                 case "Corcovado": AmRedeemer();break;
                 case "USCapitol": AmCapitol();break;
+                case "Pentagon": AmPentagon();break;
                 case "Kukulkan": AmCastillo();break;
                 case "Costanera": AmCostanera();break;
                 case "Biosphere": AmBiosphere();break;

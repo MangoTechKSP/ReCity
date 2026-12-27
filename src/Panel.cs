@@ -43,31 +43,37 @@ namespace ReCity {
         bool solidBuildings;
         bool satellite;
         string[] qualityLabels;
-        void SyncStreamingPause(){
-            if(source==null || !source.Paused || streamPaused)return;
-            online=false;
-            streamPaused=true;
-            PersistStreaming();
-            UnityEngine.Debug.LogWarning("[ReCity] City streaming paused after five consecutive failures");
+        void RefreshStreaming(){
+            foreach(var area in areas)area.G.SatelliteChecked=false;
+            failed.Clear();lastError="";refresh=nextRoofRequest=0;
+        }
+        void UpdateStreaming(){
+            if(source==null || !online)return;
+            if(source.Paused){
+                if(!streamPaused)UnityEngine.Debug.LogWarning("[ReCity] Five failed requests. Retrying every 30 s.");
+                streamPaused=true;
+                source.PollRetry();
+            }else if(streamPaused){
+                streamPaused=false;
+                RefreshStreaming();
+                UnityEngine.Debug.Log("[ReCity] Streaming resumed");
+            }
         }
         void PersistStreaming(){
             PlayerPrefs.SetInt(Preference+"online",online?1:0);
-            PlayerPrefs.SetInt(Preference+"streamPaused",streamPaused?1:0);
+            PlayerPrefs.DeleteKey(Preference+"streamPaused");
             PlayerPrefs.Save();
         }
         void StreamingToggle(){
-            bool next=GUILayout.Toggle(online,Texts.T("城市串流"));
+            bool next=GUILayout.Toggle(online,Texts.T("允许串流"));
             if(next!=online){
                 source.Online=next;
                 online=next;
                 streamPaused=false;
-                if(next)foreach(var area in areas)area.G.SatelliteChecked=false;
-                failed.Clear();
-                lastError="";
-                refresh=0;
+                if(next)RefreshStreaming();
                 PersistStreaming();
             }
-            if(streamPaused)GUILayout.Label(Texts.T("连续五次串流失败，已暂停。勾选城市串流以恢复。"));
+            if(streamPaused)GUILayout.Label(Texts.T("连续五次串流失败，每 30 秒自动重试一次。"));
         }
         long cap;
         string input,quotaNote="",filter="";
@@ -85,8 +91,8 @@ namespace ReCity {
             solidBuildings=Read("solidBuildings",0)==1;
             damageQuality=Mathf.Clamp(Read("damageQuality",2),0,2);
             animals=Read("animals",1)==1;
-            streamPaused=Read("streamPaused",0)==1;
-            if(streamPaused)online=false;
+            // Previous versions saved automatic pauses as offline. Preserve deliberate opt-outs.
+            if(Read("streamPaused",0)==1){online=true;PersistStreaming();}
             classic=Read("classic",0)==1;damage=Read("damage",1)==1;
             waterfalls=Read("falls",1)==1;recognise=Read("scene",1)==1;imagery=Read("vision",1)==1;
             reflections=Read("reflections",1)==1;
@@ -145,11 +151,12 @@ namespace ReCity {
             GUILayout.BeginHorizontal();
             GUILayout.Label(status+"     "+areas.Count+Texts.T(" 块    ")+jobs.Count+Texts.T(" 加载中    ")+areas.Sum(a=>a.Buildings)+Texts.T(" 栋"));
             GUILayout.FlexibleSpace();
+            if(GUILayout.Button(Texts.T("定位"))){languages=false;groundPick=false;page=6;scroll=Vector2.zero;RangeLock(false);}
             if(GUILayout.Button((languages?"×  ":"")+Texts.Labels[Array.IndexOf(Texts.Codes,Texts.Language)]))languages=!languages;
             GUILayout.EndHorizontal();
             if(languages){LanguagePanel();GUI.DragWindow(new Rect(0,0,640,25));return;}
-            int next=GUILayout.SelectionGrid(page,tabs,3,GUILayout.Height(56));
-            if(next!=page){groundPick=false;page=next;scroll=Vector2.zero;}
+            int next=GUILayout.SelectionGrid(page==6?-1:page,tabs,3,GUILayout.Height(56));
+            if(next>=0 && next!=page){groundPick=false;page=next;scroll=Vector2.zero;}
             scroll=GUILayout.BeginScrollView(scroll,GUILayout.ExpandHeight(true));
             if(page==0)CityPanel();
             if(page==1)NaturePanel();
@@ -157,6 +164,7 @@ namespace ReCity {
             if(page==3)Guide();
             if(page==4)VisionPanel();
             if(page==5)SitePanel();
+            if(page==6)PositionPanel();
             if(!string.IsNullOrEmpty(lastError))GUILayout.Label(lastError.Substring(0,Math.Min(lastError.Length,92)));
             GUILayout.EndScrollView();
             GUILayout.Label("OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors");
@@ -167,26 +175,60 @@ namespace ReCity {
             GUILayout.EndHorizontal();
             GUI.DragWindow(new Rect(0,0,640,25));
         }
+        string rangeEntry;
+        bool invalidRange,rangeLocked;
+        const string RangeControl="ReCity.BuildingRange";
+        void RangeLock(bool on){
+            if(rangeLocked==on)return;
+            if(on)InputLockManager.SetControlLock(ControlTypes.KEYBOARDINPUT|ControlTypes.ALL_SHIP_CONTROLS|ControlTypes.TIMEWARP,RangeControl);
+            else InputLockManager.RemoveControlLock(RangeControl);
+            rangeLocked=on;
+        }
+        void SetBuildingRange(int metres,bool save){
+            buildingRange=BuildingRange.Setting(metres);
+            rangeEntry=buildingRange==0?"":buildingRange.ToString(Inv);
+            invalidRange=false;refresh=0;
+            PlayerPrefs.SetInt(Preference+"buildingRange",buildingRange);
+            if(save){GUI.FocusControl(null);RangeLock(false);PlayerPrefs.Save();}
+        }
+        void DistanceControls(){
+            if(rangeEntry==null)rangeEntry=buildingRange==0?"":buildingRange.ToString(Inv);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Texts.T("建筑渲染范围")+"    "+(buildingRange==0?"3 × 3":buildingRange+" m"));
+            GUILayout.FlexibleSpace();
+            bool enter=Event.current.type==EventType.KeyDown && GUI.GetNameOfFocusedControl()==RangeControl &&
+                (Event.current.keyCode==KeyCode.Return || Event.current.keyCode==KeyCode.KeypadEnter);
+            if(enter)Event.current.Use();
+            GUI.SetNextControlName(RangeControl);
+            var next=GUILayout.TextField(rangeEntry,20,GUILayout.Width(112));
+            if(next!=rangeEntry){rangeEntry=next;invalidRange=false;}
+            if(GUILayout.Button(Texts.T("应用")) || enter){
+                if(BuildingRange.TryMetres(rangeEntry,out int value))SetBuildingRange(value,true);
+                else invalidRange=true;
+            }
+            if(GUILayout.Button(Texts.T("默认范围")))SetBuildingRange(0,true);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("500 m",GUILayout.Width(56));
+            int start=buildingRange==0?2500:buildingRange;
+            float metres=GUILayout.HorizontalSlider(start,BuildingRange.Minimum,BuildingRange.Maximum,GUILayout.MinWidth(112));
+            // Merely repainting the slider must never quantize a typed value.
+            if(Mathf.Abs(metres-start)>.5f){
+                int snapped=Mathf.RoundToInt(metres/BuildingRange.Step)*BuildingRange.Step;
+                if(snapped!=start)SetBuildingRange(snapped,false);
+            }
+            GUILayout.Label("25 km",GUILayout.Width(55));
+            GUILayout.EndHorizontal();
+            if(invalidRange)GUILayout.Label("500–25000 m    /    0.5–25 km");
+            if(Event.current.type==EventType.Repaint)RangeLock(Application.isFocused && GUI.GetNameOfFocusedControl()==RangeControl);
+        }
         void CityPanel(){
             GUILayout.Label(Texts.T("地标 ")+areas.Sum(a=>a.Landmarks)+Texts.T("    路段 ")+areas.Sum(a=>a.Routes)+Texts.T("    影像补楼 ")+areas.Sum(a=>a.Inferred));
             GUILayout.Label(Texts.T("市政测高 ")+areas.Sum(a=>a.Survey)+Texts.T("    激光雷达 ")+areas.Sum(a=>a.Laser)+Texts.T("    估高 ")+areas.Sum(a=>a.Estimated));
             GUILayout.BeginHorizontal();
             show=GUILayout.Toggle(show,Texts.T("启用"));blocks=GUILayout.Toggle(blocks,Texts.T("普通建筑"));roads=GUILayout.Toggle(roads,Texts.T("道路"));
             GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(Texts.T("建筑渲染范围")+"   "+(buildingRange==0?"3 × 3":(buildingRange/1000f).ToString("0.##")+" km"));
-            int start=buildingRange==0?2500:buildingRange;
-            float metres=GUILayout.HorizontalSlider(start,BuildingRange.Minimum,BuildingRange.Maximum,GUILayout.MinWidth(112));
-            int snapped=Mathf.RoundToInt(metres/BuildingRange.Step)*BuildingRange.Step;
-            int distance=snapped==start?buildingRange:snapped;
-            if(GUILayout.Button(Texts.T("默认范围")))distance=0;
-            GUILayout.EndHorizontal();
-            if(distance!=buildingRange){
-                buildingRange=distance;refresh=0;
-                PlayerPrefs.SetInt(Preference+"buildingRange",buildingRange);
-            }
-            if(active && buildingRange>0 && effectiveRange>0 && effectiveRange<buildingRange)
-                GUILayout.Label(Texts.T("当前纬度有效范围")+"   "+effectiveRange+" m");
+            DistanceControls();
             GUILayout.BeginHorizontal();
             GUILayout.Label(Texts.T("建筑结构复杂度"));
             int selectedDetail=GUILayout.Toolbar(complexity,qualityLabels);
@@ -213,17 +255,22 @@ namespace ReCity {
                 if(aimed)GUILayout.Label(lens.Millimetres.ToString("0.#")+" mm    "+lens.Lat.ToString("F5")+"    "+lens.Lon.ToString("F5")+Texts.T("    细节 ×")+view.Zoom.ToString("0.0"));
             }
             GUILayout.BeginHorizontal();
+            bool oldGui=GUI.enabled;
+            GUI.enabled=oldGui && !damage;
             bool solid=GUILayout.Toggle(solidBuildings,Texts.T("低速实体碰撞"));
+            GUI.enabled=oldGui;
             if(solid!=solidBuildings){
                 solidBuildings=solid;
                 if(!solid)solids.Clear();
                 PlayerPrefs.SetInt(Preference+"solidBuildings",solid?1:0);
                 PlayerPrefs.Save();
             }
-            if(solidBuildings)GUILayout.Label(solids.Paused?Texts.T("实体碰撞已自动暂停"):Texts.T("碰撞体")+"  "+solids.Count);
+            if(solidBuildings)GUILayout.Label(damage || solids.Paused?Texts.T("实体碰撞已自动暂停"):Texts.T("碰撞体")+"  "+solids.Count);
             GUILayout.EndHorizontal();
-            if(solidBuildings)GUILayout.Label(Texts.T("低速时启用附近建筑的实体碰撞，高速时仅检测损毁。")+"  ≤ 50 m/s");
+            if(damage)GUILayout.Label(Texts.T("损毁模式下建筑不会撞坏载具。关闭损毁后可启用实体碰撞。"));
+            else if(solidBuildings)GUILayout.Label(Texts.T("低速时启用附近建筑的实体碰撞。")+"  ≤ 50 m/s");
             GUILayout.BeginHorizontal();damage=GUILayout.Toggle(damage,Texts.T("建筑受撞破坏")+"  ·  "+destruction.Total+Texts.T(" 栋"));
+            if(damage && solids.Count>0)solids.Clear();
             if(GUILayout.Button(Texts.T("修复全部"))){destruction.Reset(areas);TreeContacts.Reset(areas);wildlife.Reset();}GUILayout.EndHorizontal();
             if(damage){
                 GUILayout.BeginHorizontal();
@@ -287,13 +334,13 @@ namespace ReCity {
         }
         void Prefetch(string label,double lat,double lon){
             GUILayout.BeginHorizontal();GUILayout.Label(label);
-            GUI.enabled=online && !source.Prefetching;
+            GUI.enabled=online && source.Online && !source.Prefetching;
             if(GUILayout.Button(Texts.T("缓存 3×3"),GUILayout.Width(130)))source.Prefetch(lat,lon,1);
             if(GUILayout.Button(Texts.T("缓存 5×5"),GUILayout.Width(130)))source.Prefetch(lat,lon,2);
             GUI.enabled=true;GUILayout.EndHorizontal();
         }
         void Progress(){
-            if(!online)GUILayout.Label(Texts.T("离线中。如需下载新区域，请先在离线缓存页开启联网取图。"));
+            if(!online)GUILayout.Label(Texts.T("已禁止串流，仅使用本地数据。"));
             if(source.PrefetchStatus!="")GUILayout.Label(source.PrefetchStatus);
             if(source.Prefetching && GUILayout.Button(Texts.T("停止预缓存")))source.CancelPrefetch();
         }

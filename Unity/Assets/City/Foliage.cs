@@ -317,13 +317,15 @@ namespace ReCity
                         Card(mid-w,mid+w,end+w,end-w,col,21,.5f,.5f);
                     }
                 }
-            }else if(id==3) {
+            }else if(id==3 || id==14) {
                 var rng=new System.Random(74);
                 for(int j=0;j<16;j++) {
                     var p=Polar((float)rng.NextDouble()*1.48f,0,j*2.4f);
                     var w=Polar(.06f,0,j*2.1f);
                     var q=p+Polar(.18f,.19f+(float)rng.NextDouble()*.36f,j);
-                    m.Tri(World(p-w),World(p+w),World(q),j%3==0?0x929348:0x74833b,12);
+                    if(id==14)q.y*=j%3==0?.44f:.28f;
+                    int color=id==14?(j%3==0?0x372c22:0x191818):(j%3==0?0x929348:0x74833b);
+                    m.Tri(World(p-w),World(p+w),World(q),color,12);
                 }
             }else Drum(4,.25f,.15f,-.045f,.17f,0x827769,0,0,0,.74f);
         }

@@ -39,6 +39,53 @@ Shader "ReCity/Dust" {
       float id=v.texcoord1.y,ground=v.texcoord1.x;
       float2 u=v.texcoord.xy-.5;
       float2 breeze=_Wind.xz/max(1,length(_Wind.xz)/12);
+      if(ground>8.5){
+         o.pos=UnityObjectToClipPos(v.vertex);
+         o.uv=float3(v.texcoord.xy,id);
+         o.fire=float3(9,0,0);
+         o.tint=v.color;
+         UNITY_TRANSFER_FOG(o,o.pos);
+         return o;
+      }
+      if(ground>5.5){
+         // Cloud is born on a real release / first terrain contact. Initial
+         // horizontal momentum decays, while the wake rises and catches wind.
+         bool landing=ground>6.5;
+         float age=max(0,_Age-id);
+         float3 rnd=v.color.rgb;
+         float scale=v.normal.y;
+         float major=smoothstep(.58,.86,scale);
+         float life=(landing?16.+7.8*rnd.z:10.+4.9*rnd.z)*lerp(.53,1.,major);
+         float progress=saturate(age/life);
+         float2 outward=v.normal.xz;
+         float roll=rnd.y*6.283+age*(.32+.29*rnd.z);
+         float2 curl=float2(cos(roll),sin(roll));
+         float outflow=1-exp(-age*(landing?.49:1.34));
+         float head=1-exp(-age*(landing?1.46:2.52));
+         float radius=scale*(1.8+(landing?11.4:10.2)*head+(landing?3.55:2.8)*sqrt(age));
+         radius*=lerp(.65,1.,major)*(.91+.22*rnd.x);
+         float3 p=v.vertex.xyz;
+         float travel=landing?(10.+26.*rnd.x)*saturate(ground-7.):(5.+9.*rnd.z);
+         p.xz+=outward*scale*travel*outflow+curl*radius*.15;
+         float drift=landing?.035+.32*progress:.12+.46*progress;
+         p.xz+=breeze*age*drift;
+         // Heavy dust cascades beside the facade before lifting. Keep the
+         // dense base intersecting the ground until it is mostly dispersed.
+         float drop=min(v.color.a*1020.,age*age*(1.65+1.7*rnd.y));
+         float lift=radius*(.24+.28*rnd.z)+age*(.24+.42*rnd.x)*progress;
+         p.y+=landing?lift:max(-drop+radius*.11,-v.color.a*1020.+lift);
+         float4 eye=float4(UnityObjectToViewPos(p),1);
+         eye.xy+=u*radius*(landing?float2(2.64,2.04):float2(2.48,2.63));
+         o.pos=mul(UNITY_MATRIX_P,eye);
+         o.uv=float3(u,71*rnd.z+23*rnd.x);
+         float alpha=smoothstep(0,.13,age)*(1-smoothstep(.32,1.,progress));
+         o.tint=float4(lerp(float3(.46,.444,.426),float3(.62,.606,.574),rnd.x),
+            alpha*(landing?.94:.86)*lerp(.6,1.,major));
+         o.fire=float3(ground,progress,age);
+         if(alpha<=0)o.pos=float4(0,0,-1,1);
+         UNITY_TRANSFER_FOG(o,o.pos);
+         return o;
+      }
       if(ground>=3){
          bool smoke=ground<3.5;
          bool flame=ground>3.5 && ground<4.5;
@@ -118,7 +165,30 @@ Shader "ReCity/Dust" {
    float4 frag(Input i):SV_Target {
       float2 p=i.uv.xy;
       float radius=dot(p,p);
-      if(i.fire.x>3.5 && i.fire.x<4.5){
+      if(i.fire.x>8.5){
+         float2 spot=p+fmod(i.uv.z,83.);
+         float grain=fogNoise(spot*5.4);
+         float ash=fogNoise(spot*1.83)*.52+grain*.32+.16*fogNoise(spot*15.7);
+         float heat=saturate((_Age-.69*(1-i.tint.a)-.26*grain)*.58);
+         float fray=3.6*i.tint.a*(1-i.tint.a);
+         i.tint.a=saturate(i.tint.a+(ash-.52)*fray*1.46)*smoothstep(0,1,heat);
+         i.tint.rgb=(i.tint.rgb*(.6+.61*grain)+float3(.075,.069,.06)*smoothstep(.56,.85,ash))*(1-.8*_Night);
+      }else if(i.fire.x>5.5){
+         clip(.25-radius);
+         float2 q=p*5.4+i.uv.z-float2(0,i.fire.z*.19);
+         float2 curl=float2(fogNoise(q*.75),fogNoise(q*.79+21.7))-.5;
+         q+=curl*.53;
+         float2 r=mul(float2x2(.8,.6,-.6,.8),q)*2.14;
+         float density=.44*fogNoise(q)+.27*fogNoise(r)+.17*fogNoise(q*4.52)+
+                       .085*fogNoise(r*5.3)+.035*fogNoise(q*27.+i.fire.z*.09);
+         float2 d=p+curl*.17;
+         float rim=1-smoothstep(.135,.25,radius);
+         float volume=smoothstep(.045,.66,1.12-5.*dot(d,d)+1.72*(density-.5));
+         i.tint.a*=volume*rim;
+         // Cool reflected light in the folds and softer sunlit tops.
+         float light=saturate(.49+.82*p.y+1.17*(density-.5)+.12*curl.y);
+         i.tint.rgb*=lerp(float3(.59,.60,.63),float3(1.29,1.28,1.25),light)*(1-.72*_Night);
+      }else if(i.fire.x>3.5 && i.fire.x<4.5){
          // Advect a rippling boundary faster than the larger buoyant eddies.
          // The signed fuel field turns into turbulent soot above the roots.
          float y=p.y+.5;

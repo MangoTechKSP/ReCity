@@ -21,6 +21,7 @@ namespace ReCity {
             public Mesh Moving,Smoke;
             public GameObject Shape,Puffs;
             public Material Dust;
+            public float Age;
             public void ClearDust(){
                 if(Puffs)Object.Destroy(Puffs);
                 if(Smoke){Area.Fragments.Remove(Smoke);Object.Destroy(Smoke);}
@@ -37,7 +38,9 @@ namespace ReCity {
         public bool Ordinary {get;set;}=true;
         public int Total{get;private set;}
         public int Active=>moving.Count;
-        public Destruction(Shader shader,Material shared){
+        public readonly BurnSites Burns;
+        public Destruction(Shader shader,Material shared,CelestialBody earth,List<Area> areas){
+            Burns=new BurnSites(earth,areas,shader);
             dust=shader;city=new Material(shared){hideFlags=HideFlags.HideAndDontSave};
             city.SetFloat("_Night",0);
         }
@@ -55,7 +58,7 @@ namespace ReCity {
             if(sim.Total)a.Destroyed.Add(l.Stamp);
             var parent=a.Mark(l.Id);
             var anim=new Animation{Area=a,Stamp=l.Stamp,Sim=sim};
-            if(!play || moving.Count>=(lite?3:7)){
+            if(!play || moving.Count>=(lite?6:12)){
                 // Revisited tiles only need the resting pose.
                 sim.Settle();
                 a.Rubble[l.Stamp]=Shape(a,parent,"Remains",sim.MeshData.Upload("Remains"),city);
@@ -63,26 +66,31 @@ namespace ReCity {
             }
             anim.Moving=sim.MeshData.Upload("Fracture",true);
             anim.Shape=a.Rubble[l.Stamp]=Shape(a,parent,"Structure",anim.Moving,city);
-            anim.Smoke=sim.Dust().Upload("Dust");
-            var bounds=anim.Smoke.bounds;bounds.Expand(260);anim.Smoke.bounds=bounds;
+            anim.Smoke=sim.Dust(a.Housing,a.Destroyed).Upload("Dust",true);
+            var bounds=anim.Smoke.bounds;bounds.Expand(680);anim.Smoke.bounds=bounds;
             anim.Dust=new Material(dust){hideFlags=HideFlags.HideAndDontSave};
-            anim.Dust.SetFloat("_Delay",Mathf.Clamp(Mathf.Sqrt(Mathf.Max(0,h.Point.y-l.Base)*.2f),.25f,4));
+            float delay=Mathf.Clamp(Mathf.Sqrt(Mathf.Max(0,h.Point.y-l.Base)*.2f),.25f,4);
+            anim.Dust.SetFloat("_Delay",delay);
+            float spread=sim.Total?Mathf.Clamp(8+Mathf.Sqrt(l.Area)*.35f,10,24):5;
+            Burns.Ignite(a,sim.Ignition,spread,sim.Total?delay:0);
             anim.Puffs=Shape(a,parent,"Dust",anim.Smoke,anim.Dust);
             anim.Puffs.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
             moving.Add(anim);
         }
         public void Attach(Area a){
+            Burns.Attach(a);
             if(!changed.TryGetValue(a.G.Id,out var hits))return;
             foreach(var l in a.Housing.All)foreach(var hit in hits)
                 if(l.Stamp==hit.Stamp)Generate(a,l,hit,false,hit.Quality==0);
         }
         public void Detach(Area a){
+            Burns.Detach(a);
             for(int i=moving.Count-1;i>=0;i--)if(moving[i].Area==a){
                 moving[i].ClearDust();moving.RemoveAt(i);
             }
         }
         public void Reset(List<Area> areas){
-            changed.Clear();Total=0;
+            Burns.Clear();changed.Clear();Total=0;
             foreach(var a in areas){Detach(a);a.Repair();}
         }
         public void Animate(float dt,float night){
@@ -92,10 +100,11 @@ namespace ReCity {
                 var sim=a.Sim;
                 if(sim.Moving>0){sim.Advance(dt);sim.Sync(a.Moving);}
                 if(a.Dust){
-                    float time=a.Dust.GetFloat("_Age")+dt;
-                    a.Dust.SetFloat("_Age",time);a.Dust.SetFloat("_Night",night);
+                    sim.SyncSmoke(a.Smoke);
+                    a.Age=sim.Moving>0?sim.Age:Mathf.Max(sim.Age,a.Age+Mathf.Min(dt,.16f));
+                    a.Dust.SetFloat("_Age",a.Age);a.Dust.SetFloat("_Night",night);
                     fireWeather.Apply(a.Dust,a.Area.Root.transform);
-                    if(time>FirePlume.Duration)a.ClearDust();
+                    if(a.Age>sim.SmokeEnd && sim.Moving==0)a.ClearDust();
                 }
                 if(sim.Moving==0 && !a.Dust){a.Moving.UploadMeshData(true);moving.RemoveAt(i);}
             }
@@ -170,7 +179,7 @@ namespace ReCity {
         }
         public void Dispose(){
             foreach(var a in moving)a.ClearDust();
-            moving.Clear();Object.Destroy(city);
+            Burns.Dispose();moving.Clear();Object.Destroy(city);
         }
     }
 }

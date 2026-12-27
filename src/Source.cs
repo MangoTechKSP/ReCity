@@ -27,11 +27,19 @@ namespace ReCity
         volatile bool disposed;
         volatile string template;
         const int FailureLimit=5;
+        internal const int RetrySeconds=30;
+        readonly Func<long> clock;
+        CancellationTokenSource cooldown;
+        long due;
+        bool probing,retryImage,retryEndpoint;
+        int retryX,retryY;
         int consecutiveFailures;
         public bool Paused {get{lock(state)return consecutiveFailures>=FailureLimit;}}
+        internal bool RetryInProgress {get{lock(state)return probing;}}
         public int Failures {get{lock(state)return consecutiveFailures;}}
         public Source(string path):this(path,Download){}
-        internal Source(string path,Func<string,CancellationToken,byte[]> request){
+        internal Source(string path,Func<string,CancellationToken,byte[]> request,Func<long> monotonicMilliseconds=null){
+            clock=monotonicMilliseconds??(()=>System.Diagnostics.Stopwatch.GetTimestamp()*1000/System.Diagnostics.Stopwatch.Frequency);
             this.request=request;
             atlas=Path.Combine(path,"Atlas");cache=new TileCache(Path.Combine(path,"Cache"));
             for(int i=0;i<lanes.Length;i++)lanes[i]=new SemaphoreSlim(1,1);
@@ -61,12 +69,10 @@ namespace ReCity
             set{
                 CancellationTokenSource stop=null;
                 lock(state){
-                    if(disposed || value==(session!=null))return;
-                    if(value){
-                        consecutiveFailures=0;
-                        session=new CancellationTokenSource();
-                    }
-                    else{stop=session;session=null;}
+                    if(disposed || (cooldown==null && value==(session!=null)))return;
+                    stop=session??cooldown;
+                    cooldown=null;probing=false;consecutiveFailures=0;
+                    session=value?new CancellationTokenSource():null;
                 }
                 // Old requests keep the old, cancelled session even if toggled back on.
                 stop?.Cancel();
@@ -75,14 +81,14 @@ namespace ReCity
         public void Dispose(){
             CancellationTokenSource stop;
             lock(state){
-                disposed=true;stop=session;session=null;
+                disposed=true;stop=session??cooldown;session=cooldown=null;probing=false;
             }
             stop?.Cancel();
         }
         static byte[] Download(string url,CancellationToken cancel) {
             cancel.ThrowIfCancellationRequested();
             var req=(HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent="ReCity-KSP/1.1.1";req.Timeout=12000;req.ReadWriteTimeout=12000;
+            req.UserAgent="ReCity-KSP/1.2.0";req.Timeout=12000;req.ReadWriteTimeout=12000;
             req.AllowAutoRedirect=false;req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
             using(cancel.Register(()=>ThreadPool.QueueUserWorkItem(_=>req.Abort())))
             using(var response=(HttpWebResponse)req.GetResponse())
@@ -105,6 +111,7 @@ namespace ReCity
                 if(template!=null)return template;
                 token.ThrowIfCancellationRequested();
                 string json=Encoding.UTF8.GetString(request("https://tiles.openfreemap.org/planet",token)).Replace("\\/","/");
+                token.ThrowIfCancellationRequested();
                 var m=Regex.Match(json,@"https://tiles\.openfreemap\.org/planet/[A-Za-z0-9_/-]+/\{z\}/\{x\}/\{y\}\.pbf");
                 if(!m.Success)throw new InvalidDataException(Texts.T("status.endpoint"));
                 return template=m.Value;
@@ -115,17 +122,59 @@ namespace ReCity
         }
         // Count network attempts at completion, before releasing the HTTP slot.
         // A cancelled request from a previous session cannot affect a new one.
-        void CompleteRequest(CancellationToken token,bool success){
+        void CompleteRequest(CancellationToken token,bool success,Grid tile,bool image=false){
             CancellationTokenSource stop=null;
             lock(state){
                 if(session==null || token.IsCancellationRequested)return;
                 consecutiveFailures=success?0:consecutiveFailures+1;
                 if(consecutiveFailures>=FailureLimit){
-                    stop=session;
-                    session=null;
+                    stop=session;session=null;
+                    retryImage=image;retryEndpoint=!image && template==null;
+                    retryX=tile.X;retryY=tile.Y;
+                    cooldown=new CancellationTokenSource();
+                    due=clock()+RetrySeconds*1000L;
                 }
             }
             stop?.Cancel();
+        }
+        // Keep the stream permission separate from the temporary network gate.
+        // A single probe owns its own token. Old flight jobs and prefetch workers
+        // cannot bypass the cooldown, and local reads never count as recovery.
+        internal void PollRetry(){
+            lock(state){
+                if(disposed || cooldown==null || probing || clock()<due)return;
+                var owner=cooldown;
+                int x=retryX,y=retryY;
+                bool image=retryImage,lookup=retryEndpoint;
+                probing=true;
+                Task.Run(()=>Probe(owner,x,y,image,lookup));
+            }
+        }
+        void Probe(CancellationTokenSource owner,int x,int y,bool image,bool lookup){
+            bool success=false;
+            var token=owner.Token;
+            try{
+                token.ThrowIfCancellationRequested();
+                if(lookup)Template(token);
+                else if(image){
+                    // A disabled imagery provider must not be contacted again.
+                    if(EnableRoofs)FetchRoofs(new Grid(x,y),token);
+                }
+                else ReadCore(new Grid(x,y),token,false);
+                success=true;
+            }
+            catch(Exception){ /* keep serving bundled and cached data until the next attempt */ }
+            finally{
+                lock(state){
+                    if(cooldown==owner && !disposed && !token.IsCancellationRequested){
+                        probing=false;
+                        if(success){
+                            consecutiveFailures=0;
+                            session=owner;cooldown=null;
+                        }else due=clock()+RetrySeconds*1000L;
+                    }
+                }
+            }
         }
         public List<Feature> Read(Grid g,bool online) {
             CancellationToken token;
@@ -150,7 +199,9 @@ namespace ReCity
                 return Map.Read(File.ReadAllBytes(local),g);
             }
             var lane=lanes[(g.X*17+g.Y)&31];
-            lane.Wait(token);
+            // TileCache serializes disk access itself. Offline readers must never
+            // wait for the HTTP owner of this lane during an outage probe.
+            if(token.CanBeCanceled)lane.Wait(token);
             try {
                 var raw=cache.Read(id);
                 if(raw!=null){
@@ -172,15 +223,15 @@ namespace ReCity
                     token.ThrowIfCancellationRequested();
                     if(raw.Length==0 || raw.Length>TileCache.MaxTileBytes)throw new InvalidDataException(Texts.T("status.size",id));
                     map=Map.Read(raw,g);
-                    CompleteRequest(token,true);
+                    CompleteRequest(token,true,g);
                 }catch(Exception)when(!token.IsCancellationRequested){
-                    CompleteRequest(token,false);
+                    CompleteRequest(token,false,g);
                     throw;
                 }finally{http.Release();}
                 token.ThrowIfCancellationRequested();
                 if(!cache.Store(id,raw) && requireCache)throw new IOException(cache.Error);
                 return map;
-            }finally{lane.Release();}
+            }finally{if(token.CanBeCanceled)lane.Release();}
         }
         public bool Prefetch(double lat,double lon,int radius){
             lock(state){

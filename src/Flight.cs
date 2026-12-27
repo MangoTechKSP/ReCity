@@ -9,7 +9,7 @@ using UnityEngine;
 using Debug=UnityEngine.Debug;
 using Object=UnityEngine.Object;
 
-[assembly: KSPAssembly("ReCity", 1, 1)]
+[assembly: KSPAssembly("ReCity", 1, 2)]
 namespace ReCity
 {
     [KSPAddon(KSPAddon.Startup.Flight,false)]
@@ -26,9 +26,21 @@ namespace ReCity
         static string Folder=>Path.Combine(KSPUtil.ApplicationRootPath,"GameData","ReCity","PluginData");
         readonly List<Area> areas=new List<Area>();
         readonly List<Job> jobs=new List<Job>();
-        readonly Dictionary<string,float> failed=new Dictionary<string,float>();
+        readonly Dictionary<int,float> failed=new Dictionary<int,float>();
+        readonly Dictionary<int,Area> resident=new Dictionary<int,Area>();
+        readonly Dictionary<int,Grid> pending=new Dictionary<int,Grid>();
+        readonly List<TileChoice> choices=new List<TileChoice>();
+        readonly List<int> stale=new List<int>();
+        struct TileChoice : IComparable<TileChoice> {
+            public int X,Y;
+            public float Distance2;
+            public bool Far;
+            public int CompareTo(TileChoice other)=>Distance2.CompareTo(other.Distance2);
+        }
+        static int Key(int x,int y)=>y*Grid.N+x;
+        static int Key(Grid g)=>Key(g.X,g.Y);
         readonly List<Grid> wanted=new List<Grid>();
-        readonly HashSet<string> desired=new HashSet<string>();
+        readonly HashSet<int> desired=new HashSet<int>();
         Material material,glass,leaf,fleet;
         AssetBundle bundle;
         Grove grove;
@@ -45,7 +57,7 @@ namespace ReCity
         CelestialBody earth;
         Rect rect=new Rect(36,84,618,542);
         bool panel,show=true,roads=true,blocks=true,online=true,active,osm,hidden,showButton=true;
-        int mode=1,buildingRange,effectiveRange;
+        int mode=1,buildingRange;
         Vector2 scroll;
         string status=Texts.T("等待 Sol 地球"),lastError="";
         float refresh,level=1,nightLight=-1,gain=-1;
@@ -105,7 +117,7 @@ namespace ReCity
                 }
                 snow=new AtmoSnow();
                 falls=new AtmoFalls(shaders.First(s=>s.name=="ReCity/Cascade"));
-                destruction=new Destruction(shaders.First(s=>s.name=="ReCity/Dust"),material);
+                destruction=new Destruction(shaders.First(s=>s.name=="ReCity/Dust"),material,earth,areas);
                 scene=new SceneReader();
                 cloudMirror=new SkyHistory(shaders.First(s=>s.name=="ReCity/SkyHistory"),material,glass);
                 mirror=new StreetProbe(shaders.First(s=>s.name=="ReCity/Probe"),material,glass);
@@ -119,18 +131,19 @@ namespace ReCity
                     Debug.Log("[ReCity] Mirage found, providing building coverage for compatible night shaders.");
                 }
                 StartToolbar();
+                PositionApi.Bind(this);
                 Debug.Log("[ReCity] Sol Earth ready | Alt+Y | OSMRoads="+osm+" | network="+online+" | mode="+mode);
             } catch(Exception e) {Debug.LogError("[ReCity] Could not start: "+e);enabled=false;}
         }
         void Hide(){hidden=true;}
         void Unhide(){hidden=false;}
-        void OnDisable(){cityLights?.Clear();}
+        void OnDisable(){ClosePosition();RangeLock(false);cityLights?.Clear();if(destruction!=null)destruction.Burns.Enabled=false;}
         void OnDestroy() {
+            PositionApi.Unbind(this);
             cityLights?.Dispose();
             solids.Clear();
             StopToolbar();
             GameEvents.onHideUI.Remove(Hide);GameEvents.onShowUI.Remove(Unhide);
-            SyncStreamingPause();
             wildlife?.Dispose();
             source?.Dispose();falls?.Dispose();scene?.Dispose();photo?.Dispose();
             cloudMirror?.Dispose();mirror?.Dispose();destruction?.Dispose();bridge?.Dispose();
@@ -142,7 +155,7 @@ namespace ReCity
             if(bundle)bundle.Unload(true);
         }
         void Remove(int i) {
-            Area a=areas[i];areas.RemoveAt(i);solids.Detach(a);destruction.Detach(a);bridge.Changed(a);a.Dispose();
+            Area a=areas[i];resident.Remove(Key(a.G));areas.RemoveAt(i);solids.Detach(a);destruction.Detach(a);bridge.Changed(a);a.Dispose();
         }
         Destruction destruction;
         AtmoFalls falls;
@@ -170,25 +183,30 @@ namespace ReCity
                 float ground=originArea.G.H(new Vector2(offset.x,offset.z));
                 offset.y=Mathf.Clamp(offset.y,ground+34,ground+240);
                 int stamp=(blocks?1:0)+destruction.Total*2;
-                foreach(var a in areas)stamp=unchecked(stamp*31+a.G.X*16384+a.G.Y);
+                foreach(var a in areas)if(!a.G.Distant)stamp=unchecked(stamp*31+a.G.X*16384+a.G.Y);
                 bool changed=stamp!=reflectedState || (offset-localProbe).sqrMagnitude>140*140;
                 float now=Time.unscaledTime;
                 if(!mirror.Begin(offset,night,now,changed))return;
                 if(!mirror.Busy){localProbe=offset;reflectedState=stamp;}
-                foreach(var a in areas) a.Reflect(mirror,t.InverseTransformPoint(a.Root.transform.position));
+                foreach(var a in areas)if(!a.G.Distant)a.Reflect(mirror,t.InverseTransformPoint(a.Root.transform.position));
                 mirror.End(now);
             }catch(Exception e){reflections=false;Debug.LogWarning("[ReCity] Probe disabled: "+e.Message);}
         }
         readonly BuildingContacts solids=new BuildingContacts();
         void FixedUpdate(){
+            if(transfer.Busy)transfer.Physics(MoveAllowed);
             if(!active || MapView.MapIsEnabled || TimeWarp.CurrentRate>4 || destruction==null){
                 if(solids.Count>0)solids.Clear();
                 return;
             }
             if(FlightDriver.Pause)return;
             destruction.Quality=damageQuality;
-            if(solidBuildings){
-                try{solids.Tick(areas,FlightGlobals.ActiveVessel,blocks,lite,damage?destruction:null);}
+            // Destruction is a one-way sweep. Real contact impulses would reach KSP
+            // (and possibly break a wing) before OnCollisionEnter could remove a wall.
+            if(damage || !solidBuildings){
+                if(solids.Count>0)solids.Clear();
+            }else{
+                try{solids.Tick(areas,FlightGlobals.ActiveVessel,blocks,lite);}
                 catch(Exception ex){
                     solids.Clear();solidBuildings=false;lastError=ex.Message;
                     Debug.LogError("[ReCity] Building contacts disabled: "+ex);
@@ -203,22 +221,25 @@ namespace ReCity
         }
         void Reload(){
             for(int i=areas.Count-1;i>=0;i--)Remove(i);
-            jobs.Clear();failed.Clear();wanted.Clear();desired.Clear();lastError="";refresh=0;
+            jobs.Clear();failed.Clear();wanted.Clear();desired.Clear();pending.Clear();lastError="";refresh=0;
         }
         void Update() {
-            SyncStreamingPause();
+            PositionTick();
+            if(rangeLocked && (!panel || hidden || page!=0 || languages || MapView.MapIsEnabled || !Application.isFocused))RangeLock(false);
+            UpdateStreaming();
             CheckPhoto();
             if(panel && page==5 && !hidden && !MapView.MapIsEnabled && !FlightDriver.Pause)PickSitePoint();
             if((Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt)) && Input.GetKeyDown(KeyCode.Y))SetPanel(!panel);
             var v=FlightGlobals.ActiveVessel;
             bool flight=show && v && v.mainBody==earth && earth.pqsController && FlightGlobals.ready;
             bool focused=flight && lens.Aiming && direct && !MapView.MapIsEnabled;
+            destruction.Burns.Enabled=flight && damage && !MapView.MapIsEnabled;
             if(focused!=aimed){refresh=0;aimed=focused;}
             active=flight && (focused || (Math.Abs(v.latitude)<84.9 && v.altitude<24000 && v.heightFromTerrain<14000));
             try {
                 if(!active) {
                     for(int i=areas.Count-1;i>=0;i--)Remove(i);
-                    jobs.Clear();wanted.Clear();desired.Clear();refresh=0;
+                    jobs.Clear();wanted.Clear();desired.Clear();pending.Clear();refresh=0;
                     status=show?Texts.T("等待低空飞行 · Sol 地球"):Texts.T("已暂停");
                 } else if(!MapView.MapIsEnabled) {
                     double lat=focused?lens.Lat:v.latitude,lon=focused?lens.Lon:(v.longitude%360+540)%360-180;
@@ -263,27 +284,28 @@ namespace ReCity
             foreach(var a in areas){
                 a.Rebase(earth);
                 a.Visible(render,roads,blocks,view,lite);
-                if(!moving)continue;
+                if(!moving || a.G.Distant)continue;
                 var tr=a.Root.transform;
                 var local=tr.InverseTransformPoint(view.Focus);
                 if(Mathf.Max(Mathf.Abs(local.x),Mathf.Abs(local.z))>a.G.Size*.5f+1100 ||
                     Mathf.Abs(local.y-a.G.H(new Vector2(local.x,local.z)))>1100)continue;
                 cars.Submit(a.Flow,FlightDriver.Pause?0:Time.deltaTime,tr.localToWorldMatrix,local,view);
             }
+            if(render)destruction.Burns.Draw(view,light);
             Reflect(render,light);
             if(moving)cars.Finish();
             if(render && animals)wildlife.Draw(areas,view,lite,FlightDriver.Pause?0:Time.deltaTime,light,bridge.Ksc,earth);
             if(render && (mode>0 && bridge.Ready || savedSites.Count>0 || previewSite!=null))grove.Draw(areas,view,lite,lightDirection,bridge.Ksc,earth,mode==0 || !bridge.Ready);
         }
-        Grid Candidate(int x,int y){
+        Grid Candidate(int x,int y,bool far=false){
             x=(x%Grid.N+Grid.N)%Grid.N;
-            for(int i=0;i<areas.Count;i++){var g=areas[i].G;if(g.X==x && g.Y==y)return g;}
-            for(int i=0;i<jobs.Count;i++){var g=jobs[i].G;if(g.X==x && g.Y==y)return g;}
-            for(int i=0;i<wanted.Count;i++){var g=wanted[i];if(g.X==x && g.Y==y)return g;}
-            return NewGrid(x,y);
+            int k=Key(x,y);
+            if(resident.TryGetValue(k,out var area) && (!area.G.Distant || far))return area.G;
+            if(pending.TryGetValue(k,out var old) && old.Distant==far)return old;
+            return pending[k]=NewGrid(x,y,far);
         }
-        Grid NewGrid(int x,int y){
-            var grid=new Grid(x,y){Historic=classic,Imagery=imagery,Complexity=complexity};
+        Grid NewGrid(int x,int y,bool far=false){
+            var grid=new Grid(x,y){Historic=classic,Imagery=imagery,Complexity=complexity,Distant=far};
             grid.Sites=SitesFor(grid);
             return grid;
         }
@@ -305,12 +327,9 @@ namespace ReCity
                     jobs.Add(new Job{G=grid,Replace=target,Input=Task.Run(()=>data.Read(grid,false))});
                 }
             }
-            if(!online || !satellite || !imagery || source.Prefetching || Time.realtimeSinceStartup<nextRoofRequest)return;
+            if(!online || !source.Online || !satellite || !imagery || source.Prefetching || Time.realtimeSinceStartup<nextRoofRequest)return;
             foreach(var g in wanted){
-                if(g.SatelliteChecked)continue;
-                Area owner=null;
-                foreach(var area in areas)if(area.G==g){owner=area;break;}
-                if(owner==null)continue;
+                if(g.Distant || g.SatelliteChecked || !resident.TryGetValue(Key(g),out var owner) || owner.G!=g)continue;
                 roofsTarget=owner;
                 g.SatelliteChecked=true;
                 var data=source;
@@ -330,27 +349,56 @@ namespace ReCity
                     if(!aimed){lat=cameraLat;lon=cameraLon;}
                 }
             }
+            if(!(Math.Abs(lat)<=84.9 && Math.Abs(lon)<=360))return;
             coverageLat=lat;coverageLon=lon;
             var region=new BuildingRange(lat,lon,buildingRange);
             var cameraRegion=aimed?new BuildingRange(cameraLat,cameraLon,buildingRange):region;
-            effectiveRange=region.Radius;
-            int u=(int)Grid.TileX(lon),v=(int)Grid.TileY(lat);
-            wanted.Clear();desired.Clear();
+            double cx=Grid.TileX(lon),cy=Grid.TileY(lat);
+            int u=(int)cx,v=(int)cy;
+            double side=2*Math.PI*Grid.R/Grid.N*Math.Cos(lat*Grid.Rad);
+            double detail=Math.Max(1500,Math.Min(5100,side*2.7));
+            var origin=(Vector3)earth.GetWorldSurfacePosition(lat,lon,(aimed?lens.Altitude:earth.TerrainAltitude(lat,lon,true))+220);
+            var up=earth.GetSurfaceNVector(lat,lon);
+            var north=(Vector3)(earth.GetSurfaceNVector(lat+.001,lon)-up).normalized;
+            var east=Vector3.Cross((Vector3)up,north).normalized;
+            // Determine the sign from the body's longitude convention.
+            if(Vector3.Dot(east,(Vector3)(earth.GetSurfaceNVector(lat,lon+.001)-up))<0)east=-east;
+            pending.Clear();
+            foreach(var g in wanted)if(!resident.ContainsKey(Key(g)))pending[Key(g)]=g;
+            foreach(var j in jobs)pending[Key(j.G)]=j.G;
+            wanted.Clear();desired.Clear();choices.Clear();
+            float now=Time.realtimeSinceStartup;
             for(int j=-region.Reach;j<=region.Reach;j++)for(int i=-region.Reach;i<=region.Reach;i++) {
                 if(!region.Includes(u+i,v+j,false))continue;
-                var g=Candidate(u+i,v+j);
-                if(aimed && (i!=0 || j!=0) && view.Zoom>1.6f &&
-                    !view.Contains((Vector3)earth.GetWorldSurfacePosition(g.Lat,g.Lon,lens.Altitude+100),g.Size*.72f+350))continue;
-                if(g.Y>=0 && g.Y<Grid.N && desired.Add(g.Id))wanted.Add(g);
+                int x=(u+i+Grid.N)%Grid.N,y=v+j,k=Key(x,y);
+                double dx=(u+i+.5-cx)*side,dz=(cy-y-.5)*side;
+                float d2=(float)(dx*dx+dz*dz);
+                bool far=region.Radius>0 && d2>detail*detail && (Math.Abs(i)>1 || Math.Abs(j)>1);
+                if(far && ((failed.TryGetValue(k,out var retry) && retry>now) ||
+                    (failed.TryGetValue(~k,out var empty) && empty>now)))continue;
+                // Clip only new work. Existing districts survive camera turns.
+                if(far && !view.Contains(origin+east*(float)dx+north*(float)dz,(float)side*.8f+950+Mathf.Sqrt(d2)*.034f))continue;
+                if(!far && aimed && (i!=0 || j!=0) && view.Zoom>1.6f &&
+                    !view.Contains((Vector3)earth.GetWorldSurfacePosition(Grid.Latitude(y+.5),(x+.5)*360/Grid.N-180,lens.Altitude+100),(float)side*.73f+350))continue;
+                choices.Add(new TileChoice{X=x,Y=y,Distance2=d2,Far=far});
             }
-            wanted.Sort((a,b)=>a.Local(lat,lon).sqrMagnitude.CompareTo(b.Local(lat,lon).sqrMagnitude));
+            choices.Sort();
+            // A 25 km circle at high latitude can span tens of thousands of tiles.
+            // Build height buffers only for the next batch and reuse queued work.
+            int budget=18;
+            foreach(var item in choices){
+                int k=Key(item.X,item.Y);
+                if(item.Far && !resident.ContainsKey(k) && --budget<0 && !InFlight(k))continue;
+                if(desired.Add(k))wanted.Add(Candidate(item.X,item.Y,item.Far));
+            }
+            if(wanted.Count==0)return;
             var centre=wanted[0];
             if(recognise && scene.Valid && Math.Abs(scene.Lat)<84.9 && Math.Abs(scene.Lon)<=180) {
                 var extra=Candidate((int)Grid.TileX(scene.Lon),(int)Grid.TileY(scene.Lat));
-                if(desired.Add(extra.Id))wanted.Insert(1,extra);
+                if(desired.Add(Key(extra)))wanted.Insert(1,extra);
                 else {
                     int index=wanted.FindIndex(g=>g.Id==extra.Id);
-                    if(index>1){wanted.RemoveAt(index);wanted.Insert(1,extra);}
+                    if(index>=1){wanted.RemoveAt(index);wanted.Insert(1,extra);}
                 }
             }
             int landmarkLimit=wanted.Count+4;
@@ -359,44 +407,48 @@ namespace ReCity
                 if(wanted.Count>=landmarkLimit)break;
                 if(Math.Abs(l.Lat-lat)>.093 || centre.Local(l.Lat,l.Lon).sqrMagnitude>8500*8500)continue;
                 if(aimed && !view.Contains((Vector3)earth.GetWorldSurfacePosition(l.Lat,l.Lon,lens.Altitude+l.Height*.5),l.Radius+l.Height*.5f+125))continue;
-                var g=Candidate((int)Grid.TileX(l.Lon),(int)Grid.TileY(l.Lat));
-                if(desired.Add(g.Id))wanted.Add(g);
+                int x=((int)Grid.TileX(l.Lon)+Grid.N)%Grid.N,y=(int)Grid.TileY(l.Lat);
+                if(region.Radius>0 && !region.Includes(x,y,false))continue;
+                if(desired.Add(Key(x,y)))wanted.Add(Candidate(x,y,region.Radius>0 && centre.Local(l.Lat,l.Lon).sqrMagnitude>detail*detail));
             }
             // The frustum only limits new work. Never evict nearby districts
             // just because a zoom lens turned away, or a tile boundary crossed.
             for(int i=areas.Count-1;i>=0;i--){
                 var g=areas[i].G;
-                if(!desired.Contains(g.Id) && !region.Includes(g.X,g.Y,true) &&
+                if(!desired.Contains(Key(g)) && !region.Includes(g.X,g.Y,true) &&
                     !cameraRegion.Includes(g.X,g.Y,true))Remove(i);
             }
-            if(failed.Count>160)failed.Clear();
+            if(failed.Count>160){
+                stale.Clear();
+                foreach(var e in failed)if(e.Value<=now)stale.Add(e.Key);
+                foreach(var k in stale)failed.Remove(k);
+            }
         }
         void Failed(Job j,Exception e) {
-            failed[j.G.Id]=Time.realtimeSinceStartup+65;
+            failed[Key(j.G)]=Time.realtimeSinceStartup+65;
             if(e==null)return;
             lastError=j.G.Id+" "+e.GetBaseException().Message;
             Debug.LogWarning("[ReCity] Tile "+lastError);
         }
-        bool InFlight(Grid g){
-            foreach(var a in areas)if(a.G.X==g.X && a.G.Y==g.Y)return true;
-            foreach(var j in jobs)if(j.G.X==g.X && j.G.Y==g.Y)return true;
+        bool InFlight(int key){
+            foreach(var j in jobs)if(Key(j.G)==key)return true;
             return false;
         }
-        bool InWanted(Grid g){
-            for(int i=0;i<wanted.Count;i++)if(wanted[i].X==g.X && wanted[i].Y==g.Y)return true;
-            return false;
-        }
-        void Request(Grid g){
-            bool live=online;var data=source;
-            jobs.Add(new Job{G=g,Input=Task.Run(()=>data.Read(g,live))});
+        bool InWanted(Grid g)=>desired.Contains(Key(g));
+        void Request(Grid g,Area replace){
+            bool live=online && source.Online;var data=source;
+            jobs.Add(new Job{G=g,Replace=replace,Input=Task.Run(()=>data.Read(g,live))});
         }
         void Stream() {
             checkStream=false;
             foreach(var g in wanted) {
                 if(jobs.Count>=2)break;
-                if(InFlight(g))continue;
-                if(failed.TryGetValue(g.Id,out var t) && t>Time.realtimeSinceStartup)continue;
-                Request(g);
+                int key=Key(g);
+                if(resident.TryGetValue(key,out var loaded) && (!loaded.G.Distant || g.Distant))continue;
+                if(InFlight(key))continue;
+                if(failed.TryGetValue(key,out var t) && t>Time.realtimeSinceStartup)continue;
+                if(g.Distant && failed.TryGetValue(~key,out var empty) && empty>Time.realtimeSinceStartup)continue;
+                Request(g,loaded);
             }
             var timer=sampleWatch;timer.Restart();
             for(int i=jobs.Count-1;i>=0;i--) {
@@ -414,15 +466,21 @@ namespace ReCity
                     if(j.Build.IsFaulted){Failed(j,j.Build.Exception);continue;}
                     // Preserve traffic, fallen trees and physical contacts when all proposals
                     // were excluded. The original district already contains every building.
-                    if(j.Replace!=null && (!areas.Contains(j.Replace) || !j.G.SatelliteChecked ||
-                        j.Build.Result.StreamedBuildings==0))continue;
+                    if(j.Replace!=null && (!areas.Contains(j.Replace) || (!j.Replace.G.Distant &&
+                        (!j.G.SatelliteChecked || j.Build.Result.StreamedBuildings==0))))continue;
+                    var result=j.Build.Result;
+                    if(j.G.Distant && result.Count==0 && result.Special==0 && j.G.Sites==null){
+                        // Suppress repeated empty ocean builds, without blocking a near request.
+                        failed[~Key(j.G)]=Time.realtimeSinceStartup+300;
+                        continue;
+                    }
                     try {
                         Area a=new Area(j.Build.Result,material,glass,earth);
                         if(j.Replace!=null){
                             Remove(areas.IndexOf(j.Replace));
                             refresh=0;
                         }
-                        areas.Add(a);bridge.Changed(a);destruction.Attach(a);
+                        areas.Add(a);resident[Key(a.G)]=a;bridge.Changed(a);destruction.Attach(a);
                         if(!string.IsNullOrEmpty(j.Build.Result.SiteError))siteNote=j.Build.Result.SiteError;
                         Debug.Log("[ReCity] "+a.G.Id+" buildings="+a.Buildings+" roads="+a.Routes+" landmarks="+a.Landmarks+" trees="+a.Canopy.Count);
                     } catch(Exception e){Failed(j,e);}
@@ -430,8 +488,13 @@ namespace ReCity
                 }
                 // PQS and Unity Physics must only run on the main thread. Bound their time per frame.
                 try {
-                    while(j.Sample<j.G.Heights.Length && timer.Elapsed.TotalMilliseconds<1.65)Sample(j.G,j.Sample++);
-                    if(j.Sample==j.G.Heights.Length)j.Build=Task.Run(()=>{
+                    int total=j.G.Distant?BuildingRange.CoarseCount:j.G.Heights.Length;
+                    while(j.Sample<total && timer.Elapsed.TotalMilliseconds<1.65){
+                        Sample(j.G,j.G.Distant?BuildingRange.CoarseIndex(j.Sample):j.Sample);
+                        j.Sample++;
+                    }
+                    if(j.Sample==total)j.Build=Task.Run(()=>{
+                        if(j.G.Distant)BuildingRange.Interpolate(j.G.Heights);
                         var d=new District(j.G);d.Build(j.Input.Result);return d;
                     });
                 }catch(Exception e){Failed(j,e);jobs.RemoveAt(i);}
@@ -443,16 +506,18 @@ namespace ReCity
             double lat=Grid.Latitude(g.Y+.5-dz),lon=g.Lon+dx*360/Grid.N;
             double h=earth.TerrainAltitude(lat,lon,true);
             if(double.IsNaN(h) || Math.Abs(h)>30000)throw new InvalidDataException("Invalid PQS height");
-            Vector3 origin=(Vector3)earth.GetWorldSurfacePosition(lat,lon,h+90);
-            Vector3 up=(Vector3)earth.GetSurfaceNVector(lat,lon);
-            if(origin.sqrMagnitude<3200*3200 && Physics.Raycast(origin,-up,out var hit,185,1<<15,QueryTriggerInteraction.Ignore) && !hit.collider.GetComponent<BuildingSurface>())
-                h+=90-hit.distance;
+            if(!g.Distant){
+                Vector3 origin=(Vector3)earth.GetWorldSurfacePosition(lat,lon,h+90);
+                Vector3 up=(Vector3)earth.GetSurfaceNVector(lat,lon);
+                if(origin.sqrMagnitude<3200*3200 && Physics.Raycast(origin,-up,out var hit,185,1<<15,QueryTriggerInteraction.Ignore) && !hit.collider.GetComponent<BuildingSurface>())
+                    h+=90-hit.distance;
+            }
             g.Heights[n]=(float)(Math.Max(0,h)-(dx*dx+dz*dz)*g.Size*g.Size/(2*earth.Radius));
         }
         void OnGUI() {
             if(hidden || !enabled || !material || MapView.MapIsEnabled)return;
             if(panel) {
-                rect=GUILayout.Window(GetInstanceID(),rect,Window,"ReCity   /   Sol Earth   ·   Alt + Y",GUILayout.Width(Mathf.Min(618,Screen.width)),GUILayout.Height(Mathf.Min(542,Screen.height)));
+                rect=GUILayout.Window(GetInstanceID(),rect,Window,"ReCity   /   Sol Earth   ·   Alt + Y",GUILayout.Width(Mathf.Min(618,Screen.width)),GUILayout.Height(Mathf.Min(page==6 && !languages?772:542,Screen.height)));
                 rect.x=Mathf.Clamp(rect.x,0,Mathf.Max(0,Screen.width-rect.width));
                 rect.y=Mathf.Clamp(rect.y,0,Mathf.Max(0,Screen.height-rect.height));
             }

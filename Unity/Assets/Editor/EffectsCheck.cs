@@ -175,7 +175,7 @@ public static class EffectsCheck {
         var bytes=new byte[65536];bytes[lot.Id]=255;mask.LoadRawTextureData(bytes);mask.Apply();
         walls.SetTexture("_Missing",mask);walls.SetFloat("_HasDamage",0);
         var mesh=sim.MeshData.Upload("Falling",true);var obj=Add(mesh,city,test.transform);
-        var bill=sim.Dust().Upload("Dust");var bounds=bill.bounds;bounds.Expand(260);bill.bounds=bounds;
+        var bill=sim.Dust().Upload("Dust",true);var bounds=bill.bounds;bounds.Expand(260);bill.bounds=bounds;
         var puff=Add(bill,dust,test.transform);puff.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
         dust.SetFloat("_Delay",1.48f);
         cam.transform.position=new Vector3(-17,23,-53);cam.transform.LookAt(new Vector3(0,9,0));
@@ -183,17 +183,20 @@ public static class EffectsCheck {
         for(int i=0;i<150;i++){
             bool hit=i>=19;
             obj.SetActive(hit);puff.SetActive(hit);
-            if(hit){walls.SetFloat("_HasDamage",1);sim.Advance(1f/30);sim.Sync(mesh);dust.SetFloat("_Age",sim.Age);}
+            if(hit){walls.SetFloat("_HasDamage",1);sim.Advance(1f/30);sim.Sync(mesh);sim.SyncSmoke(bill);dust.SetFloat("_Age",sim.Age);}
             capture(i==72?"Impact":i==51?"Impact-frame":null,"impact",i);
         }
         Assert(sim.MeshData.V.All(p=>p.y>=-.01f && p.sqrMagnitude<1e6f));
-        sim.Settle();Assert(sim.Moving==0);
+        Assert(sim.ReleasePuffs>0 && sim.ImpactPuffs>0);
+        Assert(sim.ReleasePuffs<=40 && sim.ImpactPuffs<=48);
+        int emitted=sim.ReleasePuffs+sim.ImpactPuffs;
+        sim.Settle();Assert(sim.Moving==0 && sim.ReleasePuffs+sim.ImpactPuffs==emitted);
         // A lower-energy hit should leave a readable cross section. Use the
         // same building and camera throughout, including the initial intact frame.
         Object.DestroyImmediate(obj);Object.DestroyImmediate(puff);
         var opening=breach.MeshData.Upload("Exposed frame",true);
         var cutaway=Add(opening,city,test.transform);
-        var smoke=breach.Dust().Upload("Breach dust");
+        var smoke=breach.Dust().Upload("Breach dust",true);
         var volume=smoke.bounds;volume.Expand(260);smoke.bounds=volume;
         var haze=Add(smoke,dust,test.transform);
         haze.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
@@ -204,7 +207,7 @@ public static class EffectsCheck {
             cutaway.SetActive(hit);haze.SetActive(hit);
             walls.SetFloat("_HasDamage",hit?1:0);
             if(hit){
-                breach.Advance(1f/30);breach.Sync(opening);
+                breach.Advance(1f/30);breach.Sync(opening);breach.SyncSmoke(smoke);
                 dust.SetFloat("_Age",breach.Age);
             }
             capture(i==144?"Breach":null,"breach",i);

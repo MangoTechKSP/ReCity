@@ -50,7 +50,7 @@ Shader "ReCity/Probe" {
                 half3 rgb=i.tint.rgb;
                 float2 cell=i.uv.xy/float2(2.6,3.6);
                 float2 fw=fwidth(cell);
-                float lit=step(.64,frac(dot(floor(cell),float2(.2314,.7431))+i.uv.w*.73));
+                float lit=step(.64,frac(dot(floor(cell),float2(.2314,.7431))+round(i.uv.w)*.73));
                 float win=rcStripe(cell.x-.5,.73,fw.x)*rcStripe(cell.y-.5,.73,fw.y);
                 float fade=rcDistant(fw);
                 float kind=round(i.uv.z);

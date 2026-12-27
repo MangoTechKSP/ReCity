@@ -18,6 +18,24 @@ namespace ReCity
             colour.a=gain;
             colours[vertex]=colour;
         }
+        public void SetTint(int vertex,int rgb){
+            var colour=Colour(rgb);
+            colour.a=colours[vertex].a;
+            colours[vertex]=colour;
+        }
+        internal void StartCloud(int first,Vector3 position,Vector3 direction,float born,float height,float run){
+            for(int i=first;i<first+4;i++){
+                V[i]=position;
+                Normals[i]=direction;
+                paramsUV[i]=new Vector2(paramsUV[i].x>=7?7+run:6,born);
+                var c=colours[i];
+                c.a=(byte)Mathf.Clamp(Mathf.RoundToInt(height*.25f),0,255);
+                colours[i]=c;
+            }
+        }
+        internal void SyncClouds(Mesh target){
+            target.SetVertices(V);target.SetNormals(Normals);target.SetUVs(1,paramsUV);target.SetColors(colours);
+        }
         internal int Index(int i)=>indices[i];
         internal int Surface(int vertex)=>(int)paramsUV[vertex].x;
         internal int Tint(int vertex){

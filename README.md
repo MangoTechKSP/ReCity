@@ -1,4 +1,4 @@
-# ReCity 1.1.1 · Sol 地球城市景观
+# ReCity 1.2.0 · Sol 地球城市景观
 
 [下载 Release](https://github.com/MangoTechKSP/ReCity/releases/latest) · [全部地标](https://github.com/MangoTechKSP/ReCity/blob/main/Checks/landmarks.csv) · [上海和迪拜的建模参考](docs/towers.md) · [报告问题](https://github.com/MangoTechKSP/ReCity/issues)
 
@@ -6,14 +6,30 @@
 
 ## Installation
 
-ReCity brings real-world cities to full-scale **Sol Earth** in KSP 1.12.5 on Windows x64 with Direct3D 11. The atlas includes **726 offline map tiles**, **152 custom landmarks**, nine waterfalls, moving road traffic and local vegetation. The historic Twin Towers are off by default. Preview images use Unity editor lighting and simplified terrain. Actual KSP views will differ.
+ReCity brings real-world cities to full-scale **Sol Earth** in KSP 1.12.5 on Windows x64 with Direct3D 11. The atlas includes **728 offline map tiles**, **153 custom landmarks**, nine waterfalls, moving road traffic and local vegetation. The historic Twin Towers are off by default. Collapsing floors emit smoke at fracture points, with a second dust cloud when debris first reaches the ground. Preview images use Unity editor lighting and simplified terrain. Actual KSP views will differ.
 
 1. Start with a working [Sol Real installation](https://github.com/RSS-Reborn/Sol-Configs/wiki) including [Sol-Configs](https://github.com/RSS-Reborn/Sol-Configs), terrain, textures, Kopernicus, Parallax Continued 1.0.3+ and Harmony 2. Stock Kerbin, plain RSS and rescaled Sol are unsupported.
 2. Install [ReAtmo](https://github.com/MangoTechKSP/ReAtmo/releases) and its prerequisites. **Do not run EVE or Scatterer with ReAtmo.** The default Sol-Core metapackage pulls them in through Sol-Visuals. Use a separate Sol profile with the correct terrain and without those two renderers. The submitted CKAN metadata requires Sol-Configs from the RSS-Reborn index. Its current dependency chain conflicts with ReAtmo. Use the ZIP with an existing compatible installation until that is resolved.
 3. Close KSP. Extract the release ZIP into the game folder, merging `GameData`. Keep the optional Windows photo helper `ReCityPhoto` beside `GameData`. The GitHub source archives do not include compiled binaries.
-4. In flight, use the right-hand skyline icon or **Alt+Y**. City streaming starts enabled. Requests to OpenFreeMap and the imagery providers listed below reveal approximate in-game coordinates. Disable streaming to work offline. Five consecutive request failures pause downloads until you manually re-enable them. Photo search runs locally. The cache defaults to 8192 MiB. Set 0 for unlimited storage.
-5. Under **City → Building range**, drag from 0.5 to 6 km in 250 m steps. **Default range** restores the original 3×3 neighborhood. The selected distance is measured horizontally from the camera or ReCam target to the nearest tile edge. Nearby buildings stay loaded when you pan. High latitudes have a smaller effective radius, displayed in the panel.
+4. In flight, use the right-hand skyline icon or **Alt+Y**. City streaming starts enabled. Requests to OpenFreeMap and the imagery providers listed below reveal approximate in-game coordinates. Disable streaming to work offline. After five consecutive failures, ReCity retries one download every 30 seconds. Successful recovery reopens streaming. Turning off **Allow streaming** cancels all retries. Photo search runs locally. The cache defaults to 8192 MiB. Set 0 for unlimited storage.
+5. Under **City → Building range**, use the slider from 500 m to 25 km in 250 m steps, or type a distance such as `1201`, `8000m` or `12.5 km` and press Enter or **Apply**. Typed values are saved to the nearest metre. **Default range** restores the original 3×3 neighborhood. The selected distance is measured horizontally from the camera or ReCam target to the nearest tile edge. Nearby buildings stay loaded when you pan. At long ranges the visible skyline loads in batches. Detailed surfaces, traffic and planting load as you approach.
 6. Disable overlapping scenery from OSMRoads or static packs. ReCam is optional. Read [ReAtmo compatibility notes](https://github.com/MangoTechKSP/ReAtmo#compatibility) before combining weather or visual mods.
+7. Open **Alt+Y → Position** or use the pin on the ReCam 1.0.5 flight bar. Choosing one of the 2,017 offline destinations fills in the coordinates. Set height above terrain or water and confirm before moving. The transfer resets surface velocity. Leave clearance over tall buildings. Only the **Online search** button sends the search text to [Photon](https://github.com/komoot/photon#photon). This optional service needs no key and may rate-limit requests.
+
+## 1.2.0 · 快速定位和地标更新
+
+![悉尼歌剧院 · Unity 编辑器预览](https://raw.githubusercontent.com/MangoTechKSP/ReCity/1.2.0/Checks/Opera-day.png)
+
+**飞行中按 Alt+Y → 定位**，或在 ReCam 横条点击定位图钉。ReCity 负责搜索、输入与移动。只装 ReCity 也能直接定位。官方 ReCam 1.0.5 的横条在飞行中由 ReCity 临时替换原 AI 入口，退出场景恢复。支持定位接口的新版横条可直接调用同一面板。
+
+1. 在地球外部飞行视角输入地名。试试“上海中心”“東京”或“NYC ESB”。城市右侧的数字可展开地标列表。离线库收录 854 个城市和聚居地、1,163 个地标，城市名称有 26 种语言。16 个重点都市圈各有 64 至 81 处地标目的地。独立建模的常规地标共 153 处。
+2. 选择结果只填坐标。支持十进制度和度分秒互转。高度为离地或水面的米数，输入 1000 会出现在上方约一千米。展开“调整朝向”可改方位角与仰角。地标坐标可能落在建筑中心，建议先以高于屋顶的高度抵达。
+3. 点击“移动到这里”，核对数值后再“确认移动”。移动使用 ReCity 的地球定位逻辑，抵达时会重置相对地表的速度。飞机需要重新取得空速。可选缓降，移动前建议存档。
+4. 离线检索不联网。手动点击“在线搜索”才会把搜索词发给免密钥的 Photon 公共服务，可能限流。此操作独立于城市串流开关。见[地名数据、许可和检索说明](docs/places.md)。
+
+[帝国大厦、五角大楼和悉尼歌剧院](docs/landmarks-120.md)更新了立面、屋顶、玻璃和远景模型。新增阿灵顿两个离线地块。减轻远处幕墙的摩尔纹，调整建筑底座与地标周边普通建筑的重叠。建筑范围可以精确输入 500 到 25,000 米。城市串流连续失败五次后每 30 秒试一次，取消“允许串流”会停止重试。
+
+[坍塌烟尘](https://github.com/MangoTechKSP/ReCity/blob/1.2.0/Checks/Collapse-day.png)会跟随楼层失稳和碎片落地分阶段产生。[草地焦痕](https://github.com/MangoTechKSP/ReCity/blob/1.2.0/Checks/Scorch-day.png)在本次飞行中最多保留 64 处，随街区卸载释放网格。Mirage 地表夜光遮罩需要单独的[配套着色器](docs/mirage.md)。发布包不包含 ReCam 或 Mirage 文件。
 
 ## 1.1.1 · 纽约、上海与夜景
 
@@ -23,14 +39,14 @@ ReCity brings real-world cities to full-scale **Sol Earth** in KSP 1.12.5 on Win
 
 - **金茂大厦** 下段保持竖直，中高区两侧逐渐向内退让，观光层以上收进至外张金属翼板。新增折面玻璃、外挑护栏、检修架和尖顶球饰。见[立面与塔冠参考](docs/towers.md)。
 - **纽约** 重建帝国大厦和克莱斯勒大厦，新增圣帕特里克大教堂、华盛顿广场拱门、纽约公共图书馆施瓦茨曼大楼、古根海姆博物馆、无线电城音乐厅、西 53 街 53 号、Vessel、谢德艺术中心、纽约时报大厦和布鲁克菲尔德广场冬季花园。见[帝国大厦](docs/empire-state.md)、[克莱斯勒大厦](docs/chrysler.md)、[历史与文化建筑](docs/ny-culture.md)和[当代建筑](docs/ny-modern.md)。
-- **夜景** 普通楼宇以暖白与琥珀色为主，保留少量偏冷的办公照明和地标专属灯色。窗格、细密接缝与道路标线按像素宽度混合，减轻斜视和远距离移动时的摩尔纹。反射随灯光强度更新。
-- **Mirage 联动** 搭配[兼容着色器](docs/mirage.md)时，已渲染楼体及附近街道会压低 Mirage 地表夜光。地图视图、停用城市、地块卸载和建筑完全损毁后，原有地表灯光恢复。远处未覆盖的片区仍由 Mirage 显示。
+- **夜景** 普通楼宇以暖白与琥珀色为主，保留少量偏冷的办公照明和地标专属灯色。窗格、幕墙接缝和亮窗根据屏幕像素的覆盖范围合并，远处保留分区亮度，减少镜头平移时的摩尔纹。反射随灯光强度更新。
+- **Mirage 联动** 搭配[兼容着色器](docs/mirage.md)时，楼体及外侧 80 米内关闭 Mirage 地表夜光，80 至 110 米平滑恢复。地图视图、停用城市、地块卸载和建筑完全损毁后，原有地表灯光恢复。远处未覆盖的片区仍由 Mirage 显示。
 
 ## 1.1.0 · 城市串流与场地编辑
 
-Open **Alt+Y → Site editor** to pick a point, set a clearing radius and optionally add a level, collidable pad. Choose a built-in model or a local Y-up OBJ. Preview, save or undo the last change. Keep the original OBJ and MTL in place. Settings in `ReCityUser/sites.json` are shared by all saves in this KSP installation. This version also adds street lighting, regional wildlife, satellite roof detection, revised Shanghai and Dubai towers, and collision damage for regular buildings, landmarks and placed models. Building complexity and damage detail are separate settings and both start at the highest level. Low-speed solid collisions are opt-in. They affect nearby buildings around the active vessel up to 50 m/s. The collision sweep for damage remains available at higher speeds.
+Open **Alt+Y → Site editor** to pick a point, set a clearing radius and optionally add a level, collidable pad. Choose a built-in model or a local Y-up OBJ. Preview, save or undo the last change. Keep the original OBJ and MTL in place. Settings in `ReCityUser/sites.json` are shared by all saves in this KSP installation. This version also adds street lighting, regional wildlife, satellite roof detection, revised Shanghai and Dubai towers, and collision damage for regular buildings, landmarks and placed models. Building complexity and damage detail are separate settings and both start at the highest level. Destructible buildings register hits without applying collision forces to vessels. Turn off building destruction to opt into solid collisions. They affect nearby buildings around the active vessel up to 50 m/s.
 
-本版新增 **19 处地标**，其中包括突尼斯杰姆斗兽场、杰内大清真寺、佩特拉卡兹尼神殿、吴哥窟、婆罗浮屠、马丘比丘、蒂卡尔美洲豹神庙和复活节岛的摩艾石像群。每处都有远近模型，可在地标页查询，也可在场地编辑器中选用。下列建模笔记列出了逐处参考照片和取舍。
+1.1.0 新增 **19 处地标**，其中包括突尼斯杰姆斗兽场、杰内大清真寺、佩特拉卡兹尼神殿、吴哥窟、婆罗浮屠、马丘比丘、蒂卡尔美洲豹神庙和复活节岛的摩艾石像群。每处都有远近模型，可在地标页查询，也可在场地编辑器中选用。下列建模笔记列出了逐处参考照片和取舍。
 
 [非洲、西亚与欧洲](docs/ancient.md) · [南亚、东南亚与东亚](docs/orient.md) · [美洲与大洋洲](docs/pacific.md)
 
@@ -40,7 +56,7 @@ Open **Alt+Y → Site editor** to pick a point, set a clearing radius and option
 
 罗马斗兽场依据[建筑尺寸与遗存说明](https://en.wikipedia.org/wiki/Colosseum#Physical_description)和[竞技场俯拍](https://sire-media-natgeo.techops.disn.io/ng_uk/movie-main/751666.640x640.jpg)更新椭圆轮廓、北侧残墙、拱券、放射状支撑和地下通道。看台缺损、色彩和局部高程为近似。
 
-- **城市串流** 默认开启。连续 5 次网络请求失败会暂停，重新进入游戏也保持暂停。到 **城市** 或 **离线缓存** 手动勾选才会恢复。读取本地缓存、主动取消请求都不会计为失败。
+- **允许串流** 默认开启，在 **城市** 和 **离线缓存** 两页共用同一个开关。连续 5 次请求失败后，每隔 30 秒仅重试一次，成功后恢复正常加载。手动关闭会中止下载和重试，重新进入游戏仍保持关闭。读取本地缓存、主动取消请求都不会计为失败。
 - **识图 → 卫星影像补楼** 在后台检测缺失屋顶，依赖上方的影像识别开关。美国、法国、西班牙和瑞士的部分地区使用正射影像，其他覆盖区使用 2021 年 Sentinel-2 合成影像。先显示已有街区，再按地图、水域和道路筛选候选。10 米影像通常只适合较大的屋顶。已有建筑密集的区域可能一栋也不补。轮廓与高度都是估计值。
 - **路灯** 随道路生成，黄昏亮起。灯杆并入道路网格，照明写入路面顶点，每块最多 480 盏，无需为每盏灯增加实时光源。
 - **城市 → 区域动物** 在奈良、伦敦里士满等地的适宜地表生成鹿，在东非、南非部分区域生成羚羊。动物会走动、停留，被高速撞击后会倒地死亡。默认近处最多绘制 24 只，性能优先模式最多 8 只。
@@ -59,7 +75,7 @@ Open **Alt+Y → Site editor** to pick a point, set a clearing radius and option
 
 ## 1.0.0 · 建筑距离和地标
 
-按 **Alt+Y → 城市 → 建筑渲染范围** 调整距离。默认沿用 3×3 图块，手动范围 0.5–6 公里，每档 250 米。点击“默认范围”恢复原设置。选“保存并关闭”可立即保存。
+按 **Alt+Y → 城市 → 建筑渲染范围** 调整距离。默认沿用 3×3 图块，滑块范围 500 米至 25 公里，每档 250 米。也可以输入 `1201`、`8000m`、`12.5 km` 或 `25公里`，按回车或点“应用”，精确到米。超出范围时保留上次的数值。点击“默认范围”恢复 3×3 图块。
 
 1.0.0 新增 **42 处地标**。迪拜哈利法塔按三翼截面与旋转退台重建，利雅得王国中心保留了顶部镂空和观景桥。还有北京央视总部、莲花寺、圣家堂、比萨斜塔、里约基督像、美国国会大厦、开罗塔等。近景和远景使用不同精度，坐标、朝向、立面与局部尺寸为飞行场景下的近似。
 
@@ -94,7 +110,7 @@ Open **Alt+Y → Site editor** to pick a point, set a clearing radius and option
 | 发行版必需 | [ReAtmo](https://github.com/MangoTechKSP/ReAtmo/releases) | 瀑布跟随 ReAtmo 总开关。屋顶、树冠积雪还需要开启环境天气与积雪。两项各自运行，关闭瀑布仍可积雪。关闭 ReAtmo 不影响城市加载。 |
 | 可选 | Mirage 与匹配的 Windows 着色器补丁 | 仅在启用夜光的地形上生效。原版 Mirage 不读取建筑遮罩，仍会出现地表重复发光。[构建与回退](docs/mirage.md) |
 | 可选 | ReCityPhoto | 仅在手动选择照片时运行的本机 CPU 工具。包含 CLIP 视觉模型和微软 ONNX Runtime。缺少它时仍可使用镜头分析与随包影像数据。 |
-| 可选 | ReCam 0.2.x 的公开 CameraApi v1，另兼容 0.1.4 的旧接口 | 只读实际焦距、机位、朝向、视场角和每弧度像素数。关闭联动、未安装、仅启用滤镜或接口不匹配时回到载具周边。无需另装相机。 |
+| 可选 | ReCam 1.0.5 横条或支持定位接口的版本，镜头联动兼容 CameraApi v1 与旧版接口 | 可从横条打开定位。镜头联动读取实际焦距、机位、朝向、视场角和每弧度像素数。关闭联动、未安装、仅启用滤镜或接口不匹配时回到载具周边。无需另装相机。 |
 
 Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时无需这些工具。草木和交通实例需要 GPU Instancing。
 
@@ -132,7 +148,7 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 | 伦敦碎片大厦 | 51.504500 | -0.086520 |
 | 胡夫金字塔 | 29.979170 | 31.134200 |
 
-完整的 152 个常规地标坐标、模型高度及近远三角面在 `PluginData/landmarks.csv`。源项目中还可查看 `Checks/landmarks.csv`。
+完整的 153 个常规地标坐标、模型高度及近远三角面在 `PluginData/landmarks.csv`。源项目中还可查看 `Checks/landmarks.csv`。
 
 ## 纽约与地标
 
@@ -146,7 +162,7 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 2. 选载具、ReCam 指向处或地标，用“缓存 3×3”或“缓存 5×5”下载。可以中途停止。以面板统计的实际可用数为准。载入顺序为随包地图、本机缓存、联网服务。关闭联网会取消当前请求，缺图时仍可在附近布置自定义场地。访问过的缓存位于 `PluginData/Cache`。空间有限时优先淘汰久未访问的块，缩小容量也会触发清理。磁盘空间过低时不再写入新块。
 3. **识图 → 按镜头画面优先加载地面** 周期性在本机分析 64×36 像素亮度、边缘和纹理，用相机射线和 PQS 确定地块。保留原中心的优先权，最多增加一个候选块。天空、模糊、转向和不支持异步回读时回退。此项不上传、保存或识别画面中的人物。
 4. **从本地影像识别数据补充楼体和植被** 在 205 个图块上合并来自影像的微软建筑轮廓，剔除重复和明显冲突后以测高或估高生成楼体。另有 [45 块美国正射影像分类](docs/ortho.md)用于树冠、硬地和草地。道路优先采用地图中心线，严格筛选后当前未添加不可靠的候选道路。此处使用预处理结果，游戏中无需运行大型分割模型。
-5. **选择照片或截图** 在 162 个候选中搜索。核对前五项，再点击目标以复制坐标或缓存周边。候选分数是相对相似度，陌生地标也可能返回相似建筑。照片留在本机，结果写入 `PluginData/PhotoResult.txt`。详细说明及许可证见游戏根目录 `ReCityPhoto/README.txt` 和 `ReCityPhoto/Licenses`。
+5. **选择照片或截图** 在 163 个候选中搜索。核对前五项，再点击目标以复制坐标或缓存周边。候选分数是相对相似度，陌生地标也可能返回相似建筑。照片留在本机，结果写入 `PluginData/PhotoResult.txt`。详细说明及许可证见游戏根目录 `ReCityPhoto/README.txt` 和 `ReCityPhoto/Licenses`。
 
 ## 积雪、瀑布、破坏和光影
 
@@ -156,10 +172,10 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 
 - **景观 → 瀑布和水雾** 依赖 ReAtmo 开启。**地标 → 瀑布** 可检索 9 处坐标，另见 `PluginData/waterfalls.csv` 和[取景说明](docs/waterfalls.md)。落差、岩壁和冲击水雾在当地地形上拟合。阳光从背后照入水雾时，约在反太阳点外 40° 至 42° 能看到主虹。夜间和不合适的视角没有彩虹。水幕是局部视觉特效，不会改变河流水位和 PQS。
 - **城市 → 建筑结构复杂度** 默认最高。简化档优先使用远景地标并省去普通楼的屋顶细节。标准档保留女儿墙，缩短近景地标切换距离。最高档还会生成屋顶设备。这个选项与建筑范围、损毁真实程度相互独立。
-- **城市 → 低速实体碰撞** 默认关闭。手动开启后，活动载具离地不超过 1500 米且地速不超过 50 m/s 时，按距离逐批给周围 145 米内的完好建筑生成实体碰撞面。最多 48 栋，性能优先为 20 栋。离开、停用或建筑受损后移除碰撞面。高速时保留独立的扫掠损毁检测。碰撞面按楼体近似，极密街区、刚切换或加载时可能有空隙。开启后 KSP 的物理响应可能损坏载具。
+- **城市 → 低速实体碰撞** 默认关闭。开启建筑损毁时，建筑仅检测撞击，不向载具施加碰撞力，地形和其他载具的碰撞保持原样。关闭建筑损毁并开启实体碰撞后，活动载具离地不超过 1500 米且地速不超过 50 m/s 时，按距离逐批给周围 145 米内的完好建筑生成实体碰撞面。最多 48 栋，性能优先为 20 栋。离开、停用或建筑受损后移除碰撞面。碰撞面按楼体近似，极密街区、刚切换或加载时可能有空隙。开启后 KSP 的物理响应可能损坏载具。
 - **城市 → 建筑受撞破坏** 检查已加载飞行器和碎片的质量、速度和扫掠轨迹。普通楼、地标、旧世贸双塔和自放建筑均可受损。局部破坏可露出推算的楼板和支撑，重复撞击能进一步破坏楼体。高度达到 55 米的建筑有更高的整体失稳门槛，整体倒塌时从顶部逐段下落。普通高层楼和部分封闭塔楼会在楼内空间足够时生成分段核心筒，比同高外墙稍晚倒下。
 - **损毁真实程度** 提供简化、标准、最高三档，默认最高。影响破片、内部结构和烟火数量。楼体破坏使用简化的运动模型。散落的碎片不参与实体碰撞。暂停及高于 4× 加速时不触发新破坏。点击“修复全部”或退出飞行场景可恢复。
-- **火焰与烟尘** 撞击点的短暂闪光与持续燃烧分开处理。后续火焰附着在残留楼板或地面，烟雾随可用的 ReAtmo 风场偏移。KSP 零件自身引发的爆炸由已启用的 ReAtmo 爆炸效果处理。ReCity 不主动引爆零件。下图为 Unity 编辑器测试。
+- **火焰与烟尘** 撞击点的短暂闪光与持续燃烧分开处理。后续火焰附着在残留楼板或地面。楼层断裂时，外墙向外喷出灰烟，厚重的粉尘沿外墙下沉。较大的碎块首次撞地时，沿地面卷起第二层烟尘，优先向当前图块内邻楼之间的空隙扩散。高层建筑会随着楼层失稳由上向下依次冒烟。两类烟尘使用现有烟火材质，随可用的 ReAtmo 风场偏移。重载街区只恢复废墟。KSP 零件自身引发的爆炸由已启用的 ReAtmo 爆炸效果处理。ReCity 不主动引爆零件。下图为 Unity 编辑器测试。
 
 ![局部撞击后的起火与烟尘](https://raw.githubusercontent.com/MangoTechKSP/ReCity/main/Checks/Breach.png)
 
@@ -169,12 +185,12 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 ## 渲染、性能和限制
 
 - **普通视角**默认跟随飞行相机加载周边 3×3 个地图块，另可加载最多 4 个邻近地标块。进程同时处理最多两个加载任务。地形采样主线程每帧目标预算约 1.65 毫秒，网格上传、贴地刷新和渲染另计。常规视角在纬度绝对值 84.9° 以内、海拔 24 km 以下和离地 14 km 以下启用。
-- **距离与保留**按相机或 ReCam 目标到图块最近边缘的水平距离加载。已加载的近处楼体不会因转头、缩放或性能模式而消失。手动范围外最多保留 500 米缓冲，地标可提前加载。建筑、道路和植被共享地块，增大范围会增加内存和加载开销。高纬度图块较小，手动半径上限为当地块宽的 2.5 倍。不会更改 KSP 的远裁剪面。离线缺块、超出飞行场景高度限制或玩家主动关闭时仍可能看不到楼体。
+- **距离与保留**按相机或 ReCam 目标到图块最近边缘的水平距离加载。已加载的近处楼体不会因转头、缩放或性能模式而消失。手动范围外最多保留 500 米缓冲。整块加载时边缘楼体可能超出所选距离。远处优先分批加载镜头内的楼体，靠近后再补道路、植被、车辆和屋顶细节。加载近景时保留原楼体，直到可以直接替换。高纬度图块较小，增大范围会显著增加内存、串流和加载开销。不会更改 KSP 的远裁剪面。离线缺块、超出飞行场景高度限制或玩家主动关闭时仍可能看不到楼体。
 - **跟随 ReCam 镜头**读取实际相机的中心射线和视场角，优先检测地表，再用球面和 PQS 高度估算焦点，并检查地标高处。采样上限 50 km，受原游戏本地空间的远裁剪面和地形加载范围限制。窄视场会跳过视野外的新地块请求和树群绘制，保留相机和目标附近已有的建筑。快速扫动时有加载延迟，地平线附近的目标可能偏移。地图、回放文件和轨道缩放空间不单独生成地景。
 - **动态交通**有 10 种车身、24 种车漆以及自行车和骑手。沿路网行驶，参考单向标记和地区行驶方向。每块最多 48 辆汽车和 12 辆自行车。远车用 62 或 74 个三角面，近车按车型约 414 到 498 个，骑手和车共 822 个。超过 4× 时间倍率隐藏，暂停时冻结。道路尽头或地块边界回收车辆。行驶为视觉模拟，路口规则、驾驶侧和跟车有近似，不保证无碰撞。普通建筑支持上述受撞破坏，道路及交通没有实体碰撞。
 - **性能优先**把草石作用半径从 55 m 缩至 32 m，缩短树木、屋顶细节和普通建筑阴影距离，超近景单叶树预算减为 1 棵，缩短画面外投影的检查范围。普通近景采用分枝和固定的叶簇，远景使用按枝条方向投影的纹理，轮廓由叶片透明度控制，阔叶树、松树、棕榈远景分别为 28、32、18 个三角面。超近景优先为最近的 3 棵树用带独立叶片和末端枝梢的模型，通常在 30 米以内，长焦按视场角调整。超近景阔叶树 25042 面、松树 17381 面，普通近景 618 和 542 面。树群按约 104 m 分区剔除，复用网格和实例变换。所有预算均为设计值或编辑器统计，实际游戏帧率取决于机位和整套模组。
 - **地形与玻璃**使用 49×49 采样网格，近处辅以地形碰撞射线和曲率修正。桥面标高、坡面、细分位移及大跨度地基可能有偏差。Apple Park 和上海中心部分幕墙使用独立透明层。其他玻璃以材质模拟为主。街区反射和天空观察记录由视距与设置控制。窗灯根据太阳高度和楼层分布点亮。
-- **街区数据**离线包含 726 个局部地块。其余低空地区默认按需联网获取 OpenFreeMap z14 矢量图块。启用影像补楼时还会向下列地区影像服务请求图块范围。服务可据此推知游戏内位置。只缓存提取的轮廓，不缓存原始影像。关闭“城市串流”后仍读取本地包及既有缓存。地图缺失时不保证有建筑。一般楼宇按地图轮廓生成，缺少高度时使用已知邻楼和面积估算。各地标精度不同，建筑贴图和树冠使用生成材质，无法逐窗或逐树复现现状。
+- **街区数据**离线包含 728 个局部地块。其余低空地区默认按需联网获取 OpenFreeMap z14 矢量图块。启用影像补楼时还会向下列地区影像服务请求图块范围。服务可据此推知游戏内位置。只缓存提取的轮廓，不缓存原始影像。关闭“允许串流”后仍读取本地包及既有缓存。地图缺失时不保证有建筑。一般楼宇按地图轮廓生成，缺少高度时使用已知邻楼和面积估算。各地标精度不同，建筑贴图和树冠使用生成材质，无法逐窗或逐树复现现状。
 - **KSC 禁树区** 在飞行与航天中心总览启用，依赖 ReCity 已开启并接入 Parallax Continued。按实际场址半径检查树干和树冠，缺少半径时按 1500 米处理。每半秒检查一次位置，换址时分批刷新新旧场址。保留原生植被模式也会过滤匹配到的树种。草、石头和地形不会被这条规则清除，其他插件或静态模型中的树不受控制。
 - **近处树木折断** ReCity 接管的树木与载具或碎片的零件包围盒接触后即可折断，树干和树冠分别检查。没有速度门槛，采用近似接触检测，可能略早于可见叶片。沿碰撞方向倾倒并留下树桩，不会给载具施加反作用力。载具附近 85 米检查接触，超过镜头距离 85 米隐藏倒木及树桩。性能模式两项距离均为 45 米。没有给每棵树添加刚体或碰撞器。暂停和超过 4× 时不触发。地块卸载或使用“修复全部”会恢复树木。原生 Parallax 树木不参与折断。
 - **植被**全部离线块包含 10 m 级土地覆盖。巴黎、纽约、华盛顿的部分区域额外使用市政树位。市政点优先，剔除与道路、建筑和水面冲突的点。树高缺失时估算。卫星树冠内部按确定性规则散布，未配套卫星数据的在线地块按地图林地和草地分布。年度差异、林下细节、草带及独立树木可能与现状不同。
@@ -198,7 +214,7 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 
 ## License · 许可
 
-Copyright © MangoTechKSP. Original ReCity code and shaders are distributed under [GNU AGPL v3.0](LICENSE) (AGPL-3.0-only), without warranty. The corresponding source for this release is [available on GitHub](https://github.com/MangoTechKSP/ReCity/tree/1.1.1). Third-party map data, models and libraries retain their own licenses. See the attributions below and the notices in `ReCityPhoto/Licenses` and `ReCityPhoto/CLIP-LICENSE.txt`. The NetKAN metadata alone is contributed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+Copyright © MangoTechKSP. Original ReCity code and shaders are distributed under [GNU AGPL v3.0](LICENSE) (AGPL-3.0-only), without warranty. The corresponding source for this release is [available on GitHub](https://github.com/MangoTechKSP/ReCity/tree/1.2.0). Third-party map data, models and libraries retain their own licenses. See the attributions below and the notices in `ReCityPhoto/Licenses` and `ReCityPhoto/CLIP-LICENSE.txt`. The NetKAN metadata alone is contributed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## 数据与署名
 
@@ -226,7 +242,9 @@ Use Unity 2019.4.18f1 and the .NET Framework 4.7.2 developer pack. Unpack `ReCit
 在源项目根目录执行。构建需要本机 KSP Managed、Harmony、.NET Framework 4.7.2 开发环境以及 Unity 2019.4.18f1。默认路径可在脚本参数中更改。项目已有离线数据，日常构建无需重新下载。
 
 ```powershell
+dotnet run --project tools/PlaceTests/PlaceTests.csproj -c Release
 .\tools\cache-test.ps1
+.\tools\distant-check.ps1
 .\tools\unity.ps1
 .\tools\build.ps1 -UseCheckedBundle
 .\tools\build.ps1 -UseCheckedBundle -Deploy

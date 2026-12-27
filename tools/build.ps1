@@ -18,7 +18,7 @@ $changed=Get-ChildItem -LiteralPath "$root\Unity\Assets" -Recurse -File |
     Where-Object { $_.Extension -in '.cs','.shader','.compute','.cginc','.png' -and $_.Name -ne 'FleetTest.cs' -and $_.LastWriteTimeUtc -gt $bundle.LastWriteTimeUtc }
 if($changed){throw "Rebuild the Unity bundle for $($changed.Name)"}
 $tiles=@(Get-ChildItem -LiteralPath "$mod\PluginData\Atlas" -Filter *.rcz -File)
-if($tiles.Count -lt 726){throw 'Incomplete atlas'}
+if($tiles.Count -lt 728){throw 'Incomplete atlas'}
 & dotnet build "$root\ReCity.csproj" -c Release --nologo "-p:KspRoot=$KspRoot"
 if($LASTEXITCODE){throw 'Compile failed'}
 New-Item -ItemType Directory -Path "$mod\Plugins" -Force |Out-Null
@@ -29,7 +29,7 @@ Copy-Item -LiteralPath "$root\LICENSE" -Destination "$mod\LICENSE" -Force
 $photo=Join-Path $root 'PhotoTool'
 $photoDest=Join-Path $KspRoot 'ReCityPhoto'
 if(!(Test-Path -LiteralPath "$photo\ReCityPhoto.exe") -or !(Test-Path -LiteralPath "$photo\Models\sites.npz") -or !(Test-Path -LiteralPath "$photo\Models\vision.onnx")){throw 'Missing offline photo tool or model'}
-if((Import-Csv -LiteralPath "$root\Checks\landmarks.csv").Count -ne 152){throw 'Missing landmarks'}
+if((Import-Csv -LiteralPath "$root\Checks\landmarks.csv").Count -ne 153){throw 'Missing landmarks'}
 Copy-Item -LiteralPath "$root\Checks\waterfalls.csv" -Destination "$mod\PluginData\waterfalls.csv" -Force
 New-Item -ItemType Directory -Path "$mod\docs" -Force | Out-Null
 Get-ChildItem -LiteralPath "$root\docs" -File |Copy-Item -Destination "$mod\docs" -Force
@@ -38,7 +38,9 @@ if($LASTEXITCODE){throw 'Probe failed to compile'}
 & "$work\Probe.exe" $KspRoot "$mod\Plugins" "$mod\PluginData"
 if($LASTEXITCODE){throw 'Local assembly check failed'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$archive=Join-Path $work 'ReCity-Sol-1.1.1.zip'
+$version=([xml](Get-Content -LiteralPath "$root\ReCity.csproj" -Raw)).Project.PropertyGroup.Version | Where-Object { $_ }
+if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid project version'}
+$archive=Join-Path $work "ReCity-Sol-$version.zip"
 if(Test-Path -LiteralPath $archive){Remove-Item -LiteralPath $archive -Force}
 $files=Get-ChildItem -LiteralPath $mod -Recurse -File | Where-Object { $_.FullName -notlike "$mod\PluginData\Cache\*" -and $_.Name -ne 'PhotoResult.txt' -and $_.Extension -ne '.tmp' }
 $photoFiles=Get-ChildItem -LiteralPath $photo -File -Recurse |Where-Object { $_.Name -ne 'PhotoResult.txt' -and $_.Extension -ne '.tmp' }
@@ -54,7 +56,7 @@ try {
     }
 } finally {$zip.Dispose()}
 Write-Host "$archive ($($files.Count+$photoFiles.Count) files)"
-Copy-Item -LiteralPath $archive -Destination "$root\ReCity-Sol-1.1.1.zip" -Force
+Copy-Item -LiteralPath $archive -Destination "$root\ReCity-Sol-$version.zip" -Force
 if(!$Deploy){return}
 if(Get-Process -Name KSP_x64,KSP -ErrorAction SilentlyContinue){throw 'KSP is running. GameData has not been updated.'}
 if(Test-Path -LiteralPath $photoDest){

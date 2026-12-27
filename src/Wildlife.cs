@@ -203,6 +203,7 @@ namespace ReCity {
             int budget=lite?8:DrawLimit;
             var spaceCentre=site.Enabled?site.Centre(earth):Vector3.zero;
             foreach(var area in areas){
+                if(area.G.Distant)continue;
                 var root=area.Root.transform;
                 var local=root.InverseTransformPoint(view.Focus);
                 var grid=area.G;

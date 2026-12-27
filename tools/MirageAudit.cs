@@ -34,6 +34,71 @@ namespace ReCity {
             return pixels;
         }
         static void Assert(bool ok,string test){if(!ok)throw new Exception("coverage "+test);}
+        static void Activate(MirageLights mask,List<Area> areas,double lat,double lon){
+            for(int i=0;i<1000;i++){
+                mask.Tick(areas,true,true,lat,lon);
+                if(Shader.GetGlobalVector("_ReCityCentre").w>.5f)return;
+                System.Threading.Thread.Sleep(8);
+            }
+            throw new Exception("coverage activation");
+        }
+        static void RemoteFocus(){
+            // Simulate a long-lens target near the date line, with a second
+            // unrelated flight district still in the streaming list.
+            var areas=new List<Area>();
+            var polar=new Grid(Grid.N-1,880);
+            foreach(var g in new[]{polar,new Grid(4824,6157)}){
+                var zone=new District(g);
+                float x=g.Size*.5f-3;
+                var ring=new List<Vector2>{new Vector2(x-1,-1),new Vector2(x+1,-1),
+                    new Vector2(x+1,1),new Vector2(x-1,1)};
+                zone.Housing.Add(new List<List<Vector2>>{ring},ring[0],ring[2],0,4,0,4,0,0,0);
+                areas.Add(new Area(zone));
+            }
+            foreach(var area in areas)using(var mask=new MirageLights()){
+                var g=area.G;
+                double lat=g.Lat,lon=g.Lon+(.5-3/g.Size)*360/Grid.N;
+                Activate(mask,areas,lat,lon);
+                var pixels=Render(lat,lon,512,-1);
+                int row=256*512+256;
+                int near=pixels[row+77].r,edge=pixels[row+96].r,clear=pixels[row+117].r;
+                Debug.Log("NightAudit "+g.Id+" remote tiny lot 77/96/117 m = "+near+"/"+edge+"/"+clear);
+                Assert(near<=3 && edge>54 && edge<198 && clear>=251,"remote 80–110 m fade");
+                var other=areas[area==areas[0]?1:0].G;
+                Assert(Render(other.Lat,other.Lon,other.Size,-1).All(p=>p.r>251),"remote focus split");
+            }
+        }
+        static void WideScene(){
+            // Eleven equatorial tiles span 26.9 km. Include an additional
+            // half-tile to exercise both outer edges of a 25 km view.
+            var origin=new Grid(Grid.N/2,Grid.N/2);
+            var areas=new List<Area>();
+            foreach(int direction in new[]{-1,1}){
+                var grid=new Grid(origin.X+11*direction,origin.Y);
+                var d=new District(grid);
+                float x=(grid.Size*.5f-2)*direction;
+                var ring=new List<Vector2>{new Vector2(x-1,-1),new Vector2(x+1,-1),
+                    new Vector2(x+1,1),new Vector2(x-1,1)};
+                d.Housing.Add(new List<List<Vector2>>{ring},ring[0],ring[2],0,3,0,4,0,0,0);
+                areas.Add(new Area(d));
+            }
+            using(var mask=new MirageLights()){
+                var t=System.Diagnostics.Stopwatch.StartNew();
+                Activate(mask,areas,origin.Lat,origin.Lon);
+                Debug.Log("NightAudit 25 km view, both edges at 28.1 km, "+
+                    Shader.GetGlobalTexture("_ReCityCoverage").width+" px, "+t.ElapsedMilliseconds+" ms");
+                foreach(var area in areas){
+                    var g=area.G;
+                    double lon=g.Lon+Math.Sign(g.X-origin.X)*(.5-2/g.Size)*360/Grid.N;
+                    var pixels=Render(g.Lat,lon,512,-1);
+                    int centre=256*512+256;
+                    Assert(pixels[centre].r<3 && pixels[centre+61].r<3 && pixels[centre-61].r<3,
+                        "full range building and solid perimeter");
+                    Assert(pixels[centre+135].r>251 && pixels[centre-135].r>251,"full range outer fade");
+                }
+                Assert(Render(origin.Lat,origin.Lon,512,-1).All(p=>p.r>251),"wide scene open centre");
+            }
+        }
         static void Test(string key) {
             string data=root+"/GameData/ReCity/PluginData/";
             var l=Landmark.All.First(m=>m.Id==key);
@@ -49,12 +114,7 @@ namespace ReCity {
                 d.Build(Map.Read(File.ReadAllBytes(p),g));a.Add(new Area(d));
             }
             var mask=new MirageLights();
-            for(int i=0;i<1000;i++){
-                mask.Tick(a,true,true,lat,lon);
-                if(Shader.GetGlobalVector("_ReCityCentre").w>.5f)break;
-                System.Threading.Thread.Sleep(8);
-            }
-            Assert(Shader.GetGlobalVector("_ReCityCentre").w>.5f,"activation");
+            Activate(mask,a,lat,lon);
             var img=Render(lat,lon,4200,-1,key+"-map");
             var dark=img.Count(p=>p.r<3);
             var lit=img.Count(p=>p.r>251);
@@ -66,7 +126,7 @@ namespace ReCity {
             if(key=="ESB"){
                 var bp=Render(40.75362,-73.98361,380,-1,"Bryant");
                 Debug.Log("Bryant park centre "+bp[256*512+256]);
-                Assert(bp[256*512+256].r>=250,"open lawn");
+                Assert(bp[256*512+256].r<=3,"Bryant Park inset within expanded buffer");
             }
             Assert(Render(lat,lon,600,0).All(p=>p.r>251),"continuous emission");
             Assert(Render(lat,lon,600,1).All(p=>p.r>251),"dayside");
@@ -79,6 +139,8 @@ namespace ReCity {
             mat=new Material(Shader.Find("Hidden/CompareCityCoverage"));
             Assert(mat.shader.isSupported&&!ShaderUtil.ShaderHasError(mat.shader),"GPU");
             LightFootprintCheck.Run();
+            RemoteFocus();
+            WideScene();
             var path=Path.Combine(Directory.GetCurrentDirectory(),"candidate.unity3d");
             if(File.Exists(path)){
                 var ab=AssetBundle.LoadFromFile(path);

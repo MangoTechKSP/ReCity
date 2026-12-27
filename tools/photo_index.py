@@ -1,5 +1,7 @@
 """Build a compressed, human-auditable reference index. Text inference is only needed at build time."""
 from pathlib import Path
+import argparse
+import csv
 import filecmp
 import re
 import numpy as np
@@ -25,6 +27,7 @@ Khufu|Great Pyramid of Khufu, Giza, Egypt|the tallest of the three ancient Egypt
 Khafre|Pyramid of Khafre in Giza, Egypt|the Egyptian desert pyramid with surviving smooth pale casing at the top
 Menkaure|Pyramid of Menkaure, Giza, Egypt|the smaller Egyptian pyramid with three tiny satellite pyramids at Giza
 White|The White House in Washington DC, United States|the white presidential mansion with a flag and a columned neoclassical portico on a lawn
+Pentagon|The Pentagon in Arlington, Virginia, near Washington DC|a vast five-sided low-rise building with five concentric pentagonal rings and an open grassy courtyard, seen from above
 Apple|Apple Park headquarters in Cupertino, California|the huge circular ring shaped glass office campus with a solar roof and park inside
 Obelisk|Washington Monument, National Mall, Washington DC|the slender white marble obelisk on the National Mall
 ESB|Empire State Building in Manhattan, New York City|a stepped art deco skyscraper with a tall illuminated antenna in Midtown
@@ -201,12 +204,52 @@ def parse():
         f=ROOT/'Unity'/'Assets'/'City'/(path+'.cs')
         wanted.update(re.findall(r'new '+cls+r'\("([^"]+)"',f.read_text(encoding='utf-8-sig')))
     assert len(set(names))==len(names) and set(names)==wanted,(wanted-set(names),set(names)-wanted)
+    # Check against the same exported IDs that the in-game result picker uses.
+    ids=['WTCClassic']
+    for name in ('landmarks','waterfalls'):
+        with (ROOT/'Checks'/(name+'.csv')).open(encoding='utf-8-sig',newline='') as fp:
+            ids.extend(r['id'] for r in csv.DictReader(fp))
+    if sorted(names)!=sorted(ids):
+        raise ValueError(f'Missing IDs {set(ids)-set(names)}, unknown IDs {set(names)-set(ids)} or duplicate IDs')
     return items
 
 def unit(x):
     return x/np.maximum(1e-8,np.linalg.norm(x,axis=-1,keepdims=True))
 
-def build():
+def build(refresh=None):
+    labels=parse()
+    keys={t[0] for t in labels}
+    dst=MODELS/'sites.npz'
+    gallery,examples=[],[]
+    previous={}
+    if refresh:
+        # Patch a released gallery without accidentally indexing unrelated local renders.
+        # A view number disambiguates multiple examples of the same site.
+        with np.load(dst,allow_pickle=False) as old:
+            gallery=list(old['gallery'])
+            examples=old['examples'].tolist()
+            previous=dict(zip(old['ids'].tolist(),old['features']))
+            negatives=old['negatives']
+        if set(examples)-keys or len(gallery)!=len(examples):
+            raise ValueError('Existing gallery does not match the site list')
+        for item in refresh:
+            filename,_,view=item.partition('=')
+            key=filename.split('-',1)[0]
+            if key not in keys or Path(filename).name!=filename or not filename.endswith('-day.png'):
+                raise ValueError(f'Expected a known daytime reference in Checks, got {filename}')
+            slots=[i for i,value in enumerate(examples) if value==key]
+            if not view and len(slots)>1:
+                raise ValueError(f'Choose a 1-based view number for {key}')
+            ordinal=int(view or '1')
+            if ordinal<1 or ordinal>len(slots)+1:
+                raise ValueError(f'Invalid view number for {key}')
+            with Image.open(ROOT/'Checks'/filename) as im:
+                vector=edges(im)
+            if ordinal<=len(slots):
+                gallery[slots[ordinal-1]]=vector
+            else:
+                examples.append(key)
+                gallery.append(vector)
     tok=Tokenizer.from_file(str(WORK/'tokenizer.json'))
     if not hasattr(tok,'encode'):tok=tok.compile()
     args=ort.SessionOptions()
@@ -218,29 +261,35 @@ def build():
         mx=max(map(len,encoded))
         mat=np.array([ids+[49407]*(mx-len(ids)) for ids in encoded],np.int64)
         return unit(model.run(['text_embeds'],dict(input_ids=mat))[0])
-    labels=parse()
     groups=[]
     for key,name,description in labels:
+        if key in previous:
+            groups.append(previous[key])
+            continue
         prompts=[f'a photo of {name}',f'an aerial view of {name}',f'{name} at night',
                  f'a video game screenshot of {name}',f'a photo of {description}',f'{name}, {description}']
         groups.append(encode(prompts))
-    negatives=encode(NEGATIVE.splitlines())
     MODELS.mkdir(parents=True,exist_ok=True)
-    dst=MODELS/'sites.npz'
-    gallery,examples=[],[]
-    for path in sorted((ROOT/'Checks').glob('*-day.png')):
-        key=path.stem.split('-',1)[0]
-        if key not in {r[0] for r in labels}:continue
-        with Image.open(path) as im:
-            gallery.append(edges(im));examples.append(key)
+    if not refresh:
+        negatives=encode(NEGATIVE.splitlines())
+        for path in sorted((ROOT/'Checks').glob('*-day.png')):
+            key=path.stem.split('-',1)[0]
+            if key not in keys:continue
+            with Image.open(path) as im:
+                gallery.append(edges(im));examples.append(key)
     temp=dst.with_suffix('.tmp.npz')
     np.savez_compressed(temp, features=np.asarray(groups), negatives=negatives,
                         gallery=np.asarray(gallery).reshape((-1,5120)),examples=np.asarray(examples),
                         ids=np.asarray([t[0] for t in labels]), names=np.asarray([t[1] for t in labels]))
     temp.replace(dst)
-    for src,target in [(WORK/'vision_model_quantized.onnx',MODELS/'vision.onnx'),
-                       (WORK/'clip-license.txt',DEST/'CLIP-LICENSE.txt')]:
-        if not target.exists() or not filecmp.cmp(src,target,shallow=False):
-            shutil.copyfile(src,target)
-    print('Encoded',len(groups),'locations and',len(negatives),'distractors:',dst)
-if __name__=='__main__':build()
+    if not refresh:
+        for src,target in [(WORK/'vision_model_quantized.onnx',MODELS/'vision.onnx'),
+                           (WORK/'clip-license.txt',DEST/'CLIP-LICENSE.txt')]:
+            if not target.exists() or not filecmp.cmp(src,target,shallow=False):
+                shutil.copyfile(src,target)
+    print('Encoded',len(groups),'locations,',len(negatives),'distractors,',len(gallery),'examples:',dst)
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--refresh',nargs='+',metavar='FILENAME[=N]',
+                        help='Reuse existing text vectors and gallery. Encode new IDs and update only these Checks views, e.g. ESB-east-day.png=3 Opera-day.png Pentagon-day.png')
+    build(parser.parse_args().refresh)

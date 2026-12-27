@@ -89,9 +89,9 @@ namespace ReCity {
                     token.ThrowIfCancellationRequested();
                     rgb=OrthoCodec.Decode(bytes,out size);
                     if(size<512)throw new InvalidDataException("Unexpected map resolution");
-                    CompleteRequest(token,true);
+                    CompleteRequest(token,true,g,true);
                 }catch(Exception)when(!token.IsCancellationRequested){
-                    CompleteRequest(token,false);
+                    CompleteRequest(token,false,g,true);
                     throw;
                 }finally{http.Release();}
                 token.ThrowIfCancellationRequested();
