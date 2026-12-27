@@ -36,11 +36,11 @@ with ZipFile(pkg) as z:
         assert z.getinfo(path).file_size>0
     def tiles(ext):
         return {Path(n).stem for n in names if n.endswith(ext)}
-    assert len(tiles('.rcz'))==728 and tiles('.rcz')==tiles('.wc')
+    assert len(tiles('.rcz'))==734 and tiles('.rcz')==tiles('.wc')
     payload='GameData/ReCity/PluginData/'
     marks=list(csv.DictReader(z.read(payload+'landmarks.csv').decode('utf-8-sig').splitlines()))
     translated={line.split('\t')[0] for line in z.read(payload+'Names.tsv').decode('utf-8-sig').splitlines()}
-    assert len(marks)==len({row['id'] for row in marks})==153
+    assert len(marks)==len({row['id'] for row in marks})==172
     assert all(row['id'] in translated for row in marks)
     assert {'Sol-Configs','ReAtmo'} <= {entry['name'] for entry in meta['depends']}
     print(len(names),'files checked')

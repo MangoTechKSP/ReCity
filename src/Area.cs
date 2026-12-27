@@ -13,6 +13,18 @@ namespace ReCity
         public readonly Texture2D Mask;
         public readonly Canopy Canopy;
         public readonly Traffic Flow;
+        public readonly Walkers Walkers;
+        public bool TrafficActive,WalkingActive;
+        public readonly float Highest=float.NegativeInfinity,Lowest=float.PositiveInfinity;
+        int weaponFrame=-1;
+        float weaponTime;
+        Matrix4x4 weaponLocal;
+        public Matrix4x4 WeaponFrame(int frame,float now){
+            if(frame!=weaponFrame || weaponTime!=now){
+                weaponFrame=frame;weaponTime=now;weaponLocal=Root.transform.worldToLocalMatrix;
+            }
+            return weaponLocal;
+        }
         public readonly Housing Housing;
         public readonly int Inferred,Lamps,StreamedBuildings;
         public readonly HashSet<int> Destroyed=new HashSet<int>();
@@ -63,9 +75,14 @@ namespace ReCity
         bool closeUp;
         readonly Material mat;
         public Area(District d,Material shared,Material glass,CelestialBody body) {
-            G=d.G;Buildings=d.Count;Routes=d.Routes;Landmarks=d.Special;Canopy=d.Canopy;Flow=d.Flow;Estimated=d.Estimated;Survey=d.Measured;
+            G=d.G;Buildings=d.Count;Routes=d.Routes;Landmarks=d.Special;Canopy=d.Canopy;Flow=d.Flow;Walkers=d.Walkers;Estimated=d.Estimated;Survey=d.Measured;
             Flags=d.Mask;mat=shared;Laser=d.Laser;
             Housing=d.Housing;Inferred=d.Inferred;
+            Flow.Walls=Housing;Flow.Destroyed=Destroyed;
+            if(Walkers!=null)Walkers.Destroyed=Destroyed;
+            foreach(var lot in Housing.All){
+                Highest=Mathf.Max(Highest,lot.Top);Lowest=Mathf.Min(Lowest,lot.Floor);
+            }
             Lamps=d.Lamps;StreamedBuildings=d.StreamedBuildings;
             if(d.SiteError!=null)Debug.LogWarning("[ReCity] "+d.SiteError);
             Root=new GameObject("ReCity "+G.Id);
@@ -168,6 +185,7 @@ namespace ReCity
             parent=null;
         }
         public void Rebase(CelestialBody b) {
+            weaponFrame=-1;
             Vector3d up=b.GetSurfaceNVector(G.Lat,G.Lon);
             Vector3d north=b.GetSurfaceNVector(G.Lat+.001,G.Lon)-up;
             Root.transform.SetPositionAndRotation((Vector3)b.GetWorldSurfacePosition(G.Lat,G.Lon,0),

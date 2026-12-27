@@ -58,6 +58,7 @@ public static class CityBuild
         hole.Build(new List<Feature>{footprint});
         Require(hole.Zone(Vector2.zero)==0 && hole.Zone(new Vector2(30,0))==District.Block,"Courtyard");
         Debug.Log("ReCity worker, local rules and courtyard tests passed");
+        BeijingChecks();
         int count=0,buildings=0,roads=0,landmarks=0,plants=0,measured=0,estimates=0,max=0;
         int lidar=0,pins=0,registered=0,covered=0,imageCount=0,ortho=0,extras=0;
         var csv=new List<string>{"tile,buildings,nyc_heights,estimated,roads,landmarks,trees,triangles,lidar,tree_inventory,registered_drawable,imagery"};
@@ -165,8 +166,8 @@ public static class CityBuild
     }
     static Material glass,sky,leaf;
     static Shader probeShader;
-    static void Preview(Material mat,string id,Vector3 eye,Vector3 focus,string suffix="",float near=1,Vector3? sunlight=null) {
-        var mark=id=="WTCClassic"?Classic.Towers[0]:Landmark.All.First(l=>l.Id==id);
+    static void Preview(Material mat,string id,Vector3 eye,Vector3 focus,string suffix="",float near=1,Vector3? sunlight=null,Mark target=null) {
+        var mark=target ?? (id=="WTCClassic"?Classic.Towers[0]:Landmark.All.First(l=>l.Id==id));
         var pivot=new GameObject("Test");
         var g=new Grid((int)Grid.TileX(mark.Lon),(int)Grid.TileY(mark.Lat));
         for(int x=g.X-1;x<=g.X+1;x++)for(int y=g.Y-1;y<=g.Y+1;y++) {
@@ -308,12 +309,110 @@ public static class CityBuild
         Object.DestroyImmediate(cam.gameObject);Object.DestroyImmediate(sun.gameObject);
         Object.DestroyImmediate(pivot);EditorUtility.UnloadUnusedAssetsImmediate();
     }
+    static Material Materials(AssetBundle ab,out Shader skyHistoryShader,out Material fleet) {
+        skyHistoryShader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/SkyHistory");
+        probeShader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Probe");
+        var filter=ab.LoadAllAssets<ComputeShader>()[0];
+        var shader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/City");
+        Require(shader.isSupported && SystemInfo.supportsComputeShaders,"GPU unsupported");
+        Filter(filter);
+        KscVegetationTest.Run(filter);
+        var mat=new Material(shader){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
+        fleet=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Transport")){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
+        Require(mat.GetTag("ReCityShader",false)=="City" && fleet.GetTag("ReCityShader",false)=="Fleet" && fleet.shader.isSupported,"Unexpected shader fallback");
+        glass=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Glass")){hideFlags=HideFlags.HideAndDontSave};
+        leaf=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Foliage")){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
+        Require(leaf.shader.isSupported && glass.shader.isSupported && SystemInfo.supportsInstancing,"Rendering features");
+        sky=new Material(Shader.Find("ReCity/PreviewSky")){hideFlags=HideFlags.HideAndDontSave};
+        foreach(var tex in ab.LoadAllAssets<Texture2D>()){
+            if(mat.HasProperty("_"+tex.name))mat.SetTexture("_"+tex.name,tex);
+            if(tex.name=="Twigs")leaf.SetTexture("_Twigs",tex);
+            if(tex.name=="Tree")leaf.SetTexture("_Tree",tex);
+            if(tex.name=="Skyline"){glass.SetTexture("_Skyline",tex);sky.SetTexture("_Skyline",tex);fleet.SetTexture("_Skyline",tex);}
+        }
+        Require(mat.GetTexture("_Tree") && mat.GetTexture("_Curtain") && mat.GetTexture("_Skyline"),"Missing materials");
+        Require(leaf.GetTag("ReCityShader",false)=="Canopy","Missing canopy");
+        return mat;
+    }
+    static void BeijingChecks() {
+        var list=Landmark.All.Where(t=>t.Lat>39.86 && t.Lat<40.03 && t.Lon>116.3 && t.Lon<116.55).ToArray();
+        Require(list.Length==24,"Beijing inventory");
+        for(int y=6202;y<=6209;y++)for(int x=13488;x<=13490;x++){
+            var g=new Grid(x,y);g.ReadLidar(data);
+            Require(g.Cover!=null && g.Vision!=null && File.Exists(Path.Combine(data,"Atlas",g.Id+".rcz")),"Missing Beijing layer "+g.Id);
+        }
+        foreach(bool distant in new[]{false,true}){
+            var g=new Grid(13489,6207){Distant=distant};
+            for(int i=0;i<g.Heights.Length;i++)g.Heights[i]=i/(Grid.Steps+1)*.11f;
+            var zone=new District(g);
+            var parcel=new Feature{Layer="building",H=30};
+            var centre=g.Local(39.915833,116.390830);
+            void Square(Vector2 p) => parcel.Paths.Add(new List<Vector2>{p+new Vector2(-5,4),p+new Vector2(5,4),
+                    p+new Vector2(5,-4),p+new Vector2(-5,-4)});
+            Square(centre);Square(centre+Vector2.right*234);
+            zone.Build(new List<Feature>{parcel});
+            Require(zone.Count==1 && zone.Special>=3,"Palace overlaps or cleared side courtyard");
+            if(!distant)Require((zone.Zone(centre)&District.Block)!=0,"Palace scatter mask");
+            var plaza=new Grid(13489,6208){Distant=distant};
+            var open=new District(plaza);
+            var plot=new Feature{Layer="building",H=10};
+            var pos=plaza.Local(39.903192,116.391428)+new Vector2(-85,-123);
+            plot.Paths.Add(new List<Vector2>{pos+new Vector2(-3,3),pos+new Vector2(3,3),
+                pos+new Vector2(3,-3),pos+new Vector2(-3,-3)});
+            open.Build(new List<Feature>{plot});
+            Require(open.Count==0,"Unexpected building in the square");
+            var roofs=new Grid(13489,6206){Distant=distant};
+            var tiles=new District(roofs);tiles.Build(Map.Read(Tile(roofs),roofs));
+            Require(tiles.Inferred>500,"Missing Beijing infill");
+            var disabled=new Grid(13489,6206){Distant=distant,Imagery=false};
+            disabled.ReadLidar(data);Require(disabled.Vision==null,"Disabled Beijing infill loaded");
+            Debug.Log("ReCity Beijing distant="+distant+" infill="+tiles.Inferred+" triangle count="+tiles.Buildings.Triangles);
+        }
+    }
+    // A fixed WGS84 camera rig lets changes in the scenery be compared without
+    // moving the camera when a landmark is re-surveyed.
+    public static void Beijing() {
+        Directory.CreateDirectory(output);
+        var ab=AssetBundle.LoadFromFile(Path.Combine(data,"recity.bundle"));
+        var mat=Materials(ab,out _,out _);
+        BeijingChecks();
+        foreach(var item in Landmark.All.Where(t=>t.Lat>39.86 && t.Lat<40.03 && t.Lon>116.3 && t.Lon<116.55)){
+            var a=new Batch();var b=new Batch();var c=new Batch();
+            new Landmark(a,Vector3.zero,item,false,c).Build();
+            new Landmark(b,Vector3.zero,item,true).Build();
+            Debug.Log("ReCity Beijing "+item.Id+" mesh "+(a.Triangles+c.Triangles)+"/"+b.Triangles+
+                " heights "+a.V.Concat(c.V).Max(v=>v.y)+"/"+b.V.Max(v=>v.y)+" target "+item.Height);
+        }
+        void View(string name,double lat,double lon,Vector3 eye,Vector3 focus) {
+            Preview(mat,"Beijing-"+name,eye,focus,target:new Mark(name,name,lat,lon,1,1));
+        }
+        View("Axis",39.907338,116.391266,new Vector3(121,208,-404),Vector3.up*6);
+        View("Palace",39.915833,116.390830,new Vector3(222,684,-772),Vector3.up*9);
+        View("Guomao",39.9115,116.460236,new Vector3(-724,416,-872),new Vector3(-225,161,82));
+        View("Olympic",39.99158,116.38417,new Vector3(-240,198,-314),new Vector3(90,14,0));
+        View("Towers",39.93935,116.389745,new Vector3(65,83,-119),new Vector3(0,20,24));
+        View("Square",39.903192,116.391428,new Vector3(354,423,-572),new Vector3(-24,0,92));
+        View("Hutong",39.931,116.403,new Vector3(177,172,-258),Vector3.zero);
+        Preview(mat,"Gate",new Vector3(60,38,-112),Vector3.up*12);
+        Preview(mat,"ForbiddenCity",new Vector3(-88,70,-114),Vector3.up*14);
+        Preview(mat,"WaterCube",new Vector3(142,73,-171),Vector3.up*14);
+        Preview(mat,"GuomaoA",new Vector3(-242,167,-356),Vector3.up*161);
+        Preview(mat,"ChinaZun",new Vector3(-342,376,-567),Vector3.up*263);
+        Preview(mat,"CCTV",new Vector3(-276,130,-274),Vector3.up*114);
+        Preview(mat,"BeijingNest",new Vector3(310,198,-304),new Vector3(0,18,0));
+        ab.Unload(true);
+        Debug.Log("ReCity Beijing previews complete");
+    }
     public static void Run() {Build(false);}
     public static void RecheckCanopy(){Build(true);}
     public static void ReleaseChecks(){Build(false,true);}
     static void Build(bool canopyOnly,bool checksOnly=false) {
         Directory.CreateDirectory("Build");Directory.CreateDirectory(output);
         ContactCheck.Run();
+        WalkerCheck.Run();
+        VehicleImpactCheck.Run();
+        if(checksOnly)VehicleImpactCheck.Render();
+        StructureCheck.Run();
         LightFootprintCheck.Run();
         LeafBaker.Run();
         string[] images=Directory.GetFiles("Assets/Materials","*.png").Select(p=>p.Replace('\\','/')).ToArray();
@@ -337,28 +436,7 @@ public static class CityBuild
         }
         Require(BuildPipeline.BuildAssetBundles("Build",new[]{config},BuildAssetBundleOptions.ForceRebuildAssetBundle|BuildAssetBundleOptions.ChunkBasedCompression|BuildAssetBundleOptions.StrictMode,BuildTarget.StandaloneWindows64)!=null,"Bundle build");
         var ab=AssetBundle.LoadFromFile(Path.GetFullPath("Build/recity.bundle"));
-        var skyHistoryShader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/SkyHistory");
-        probeShader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Probe");
-        var filter=ab.LoadAllAssets<ComputeShader>()[0];
-        var shader=ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/City");
-        Require(shader.isSupported && SystemInfo.supportsComputeShaders,"GPU unsupported");
-        Filter(filter);
-        KscVegetationTest.Run(filter);
-        var mat=new Material(shader){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
-        var fleet=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Transport")){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
-        Require(mat.GetTag("ReCityShader",false)=="City" && fleet.GetTag("ReCityShader",false)=="Fleet" && fleet.shader.isSupported,"Unexpected shader fallback");
-        glass=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Glass")){hideFlags=HideFlags.HideAndDontSave};
-        leaf=new Material(ab.LoadAllAssets<Shader>().First(s=>s.name=="ReCity/Foliage")){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
-        Require(leaf.shader.isSupported && glass.shader.isSupported && SystemInfo.supportsInstancing,"Rendering features");
-        sky=new Material(Shader.Find("ReCity/PreviewSky")){hideFlags=HideFlags.HideAndDontSave};
-        foreach(var tex in ab.LoadAllAssets<Texture2D>()){
-            if(mat.HasProperty("_"+tex.name))mat.SetTexture("_"+tex.name,tex);
-            if(tex.name=="Twigs")leaf.SetTexture("_Twigs",tex);
-            if(tex.name=="Tree")leaf.SetTexture("_Tree",tex);
-            if(tex.name=="Skyline"){glass.SetTexture("_Skyline",tex);sky.SetTexture("_Skyline",tex);fleet.SetTexture("_Skyline",tex);}
-        }
-        Require(mat.GetTexture("_Tree") && mat.GetTexture("_Curtain") && mat.GetTexture("_Skyline"),"Missing materials");
-        Require(leaf.GetTag("ReCityShader",false)=="Canopy","Missing canopy");
+        var mat=Materials(ab,out var skyHistoryShader,out var fleet);
         SkyCheck.Run(skyHistoryShader,mat,glass,sky);
         EffectsCheck.Run(ab,mat,sky,output);
         TimberCheck.Run(leaf,sky,output);
@@ -456,7 +534,7 @@ public static class CityBuild
         Preview(mat,"Beehive",new Vector3(67,48,-101),Vector3.up*32);
         }
         Validate();
-        Require(!ShaderUtil.ShaderHasError(shader) && !ShaderUtil.ShaderHasError(leaf.shader) && !ShaderUtil.ShaderHasError(glass.shader),"Shader diagnostic");
+        Require(!ShaderUtil.ShaderHasError(mat.shader) && !ShaderUtil.ShaderHasError(leaf.shader) && !ShaderUtil.ShaderHasError(glass.shader),"Shader diagnostic");
         File.Copy("Build/recity.bundle",Path.Combine(data,"recity.bundle"),true);
         Debug.Log("ReCity CHECKS PASSED");
     }

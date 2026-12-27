@@ -19,7 +19,6 @@ namespace ReCity
                 case "Taj": Taj();break;
                 case "Colosseum": Arena();break;
                 case "Opera": Shells();break;
-                case "Gate": Gate();break;
                 case "Basil": Basil();break;
                 default:throw new System.InvalidOperationException(l.Id);
             }
@@ -219,15 +218,6 @@ namespace ReCity
             }
         }
         void Shells() {SydneyOpera();}
-        void Gate() {
-            Box(66,28,-4,10,0x9d3525);
-            for(int x=-2;x<=2;x++)Box(4,29,0,7,Dark,0,12*x);
-            for(int i=0;i<2;i++) {
-                int y=10+11*i;Box(55-6*i,20,y,y+7,0xac4230,1);
-                Loft(Rect(65-6*i,28,y+7),Rect(42-6*i,6,y+13),0xe0a244);
-                Box(46-6*i,1,y+13,y+13.7f,Gold,5);
-            }
-        }
         void Basil() {
             Box(44,44,-4,10,0xad553d,1);
             for(int i=0;i<=8;i++) {

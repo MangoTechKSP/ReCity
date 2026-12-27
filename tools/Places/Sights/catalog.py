@@ -98,10 +98,33 @@ if __name__=='__main__' and sys.argv[1]=='fetch':
         except Exception as e:print(city,str(e)[:100],flush=True)
 
 
+# Separate anchors within a complex need not correspond to separate
+# Wikidata items. Source their coordinates and Chinese names from the same
+# manifest as the geometry, without inventing IDs for the Wikidata query.
+LOCAL_MODELS={
+ 'Beijing':{
+    'BellTower':('Beijing Bell Tower','Bell Tower of Beijing|Zhonglou|钟楼'),
+    'Duanmen':('Duanmen Gate','Duanmen|故宫端门'),
+    'InnerCourt':('Forbidden City Inner Court','Inner Court|Inner Palace|故宫内廷|内廷|后三宫|乾清宫|Palace of Heavenly Purity'),
+    'Qianmen':('Zhengyangmen Archery Tower',"Qianmen Archery Tower|Zhengyangmen Arrow Tower|Qianmen Arrow Tower|前门箭楼|正阳门箭楼"),
+    'GuomaoB':('China World Trade Center Tower 3B','China World Tower B|China World Trade Center 3B|CWTC 3B|Guomao B|国贸三期B座|国贸三期B|国贸B座|国贸3B'),
+    'Yintai':('Beijing Yintai Centre','Beijing Yintai Center|Yintai Centre|Yintai Center|银泰中心|北京柏悦酒店|Park Hyatt Beijing'),
+    'JingGuang':('Jing Guang Centre','Jing Guang Center|Jingguang Tower|北京京广中心'),
+    'Fortune':('Beijing Fortune Financial Center','Fortune Financial Center|Fortune Finance Center|FFC|北京财富金融中心|财富金融中心|财富中心三期')
+ }
+}
 ALIASES={
  'Q244877':'水立方|Water Cube','Q133525':"鸟巢|Bird’s Nest|Bird's Nest",
- 'Q80290':'紫禁城|故宫博物院|Palace Museum','Q754321':'CCTV Headquarters|央视大楼|央视总部',
- 'Q197833':'CITIC Tower|中信大厦','Q204853':'羽田机场|Haneda Airport',
+ 'Q80290':'紫禁城|故宫博物院|Palace Museum|故宫三大殿|三大殿|太和殿|Three Great Halls|Hall of Supreme Harmony',
+ 'Q754321':'CCTV Headquarters|央视大楼|央视总部|央视总部大楼|中央电视台总部|大裤衩',
+ 'Q197833':'CITIC Tower|中信大厦|北京中信大厦','Q204853':'羽田机场|Haneda Airport',
+ 'Q83973':"Tiananmen Gate|Tian'anmen Gate|天安门城楼",'Q125445':'祈年殿|Hall of Prayer for Good Harvests',
+ 'Q536955':'Monument to the Peoples Heroes|人民英雄纪念碑',
+ 'Q1074318':'国家博物馆|国博','Q1154819':'Chairman Mao Memorial Hall|Mao Mausoleum|毛泽东纪念堂',
+ 'Q197703':'正阳门|前门|前门城楼|Zhengyangmen Gate Tower|Qianmen Gate',
+ 'Q860188':'NCPA|National Center for the Performing Arts|The Egg|北京国家大剧院',
+ 'Q1140102':'午门|Wumen Gate','Q2741116':'北京鼓楼和钟楼|鼓楼|Gulou|Drum Tower of Beijing',
+ 'Q2006129':'中国国际贸易中心3期|China World Tower A|China World Trade Center 3A|CWTC 3A|Guomao A|国贸三期A座|国贸三期A|国贸A座|国贸3A|国贸三期',
  'Q223207':'东方明珠|东方明珠电视塔','Q80852':'SWFC','Q548679':'Marina Bay Sands|滨海湾金沙',
  'Q12495':'迪拜塔|杜拜塔|Burj Dubai','Q62939':'Burj Al Arab|帆船酒店',
  'Q41225':'Elizabeth Tower|伊丽莎白塔','Q191161':'The Gherkin|小黄瓜',
@@ -127,13 +150,22 @@ def build():
     names=mapping('chinese.txt')
     modelids={v:k for k,v in mapping('models.txt').items()}
     models={r['id']:r for r in csv.DictReader(Path(sys.argv[2]).read_text(encoding='utf-8-sig').splitlines())}
+    # Make the exact names shown in the landmark browser searchable too.
+    # Keep Wikidata aliases for users of the earlier combined destinations.
+    ui_file=BASE.parents[2]/'GameData'/'ReCity'/'PluginData'/'Names.tsv'
+    ui_tags='en zh-tw ja ru es fr de it pt'.split()
+    ui_names={}
+    for row in csv.reader(ui_file.read_text(encoding='utf-8-sig').splitlines(),delimiter='\t'):
+        if not row or row[0].startswith('#'):continue
+        assert len(row)==len(ui_tags)+1,row[0]
+        ui_names[row[0]]=dict(zip(ui_tags,row[1:]))
     # ReCity 1.1.1 predates this model. Prefer its published coordinates once available.
     models.setdefault('Pentagon',dict(name='五角大楼',latitude='38.871000',longitude='-77.055962'))
     out=[]
     seen_ids=set()
     used=set()
     coords=set()
-    def record(ident,entry,cc,city='',model='',fallback=''):
+    def record(ident,entry,cc,city='',model='',fallback='',synonyms=''):
         assert ident not in seen_ids,ident
         seen_ids.add(ident)
         aliases=entry.get('labels',{})
@@ -167,6 +199,8 @@ def build():
         if ident=='Q2001751':alias='World Trade Center Transportation Hub'
         if ident=='Q754321':alias='CCTV Headquarters'
         if ident=='Q13397':alias='Louvre Pyramid'
+        if ident=='Q2741116':alias='Beijing Drum Tower'
+        if ident=='Q2006129':alias='China World Trade Center Tower 3A'
         fields=[lat,lon,cc,alias,'zh-cn='+zh,'zh-tw='+tw]
         seen={zh,tw,alias}
         def append(tag,v):
@@ -174,10 +208,13 @@ def build():
                 fields.append(tag+'='+v)
                 seen.add(v)
         if fallback:append('',fallback)
+        localized=ui_names[model] if model and city=='Beijing' else {}
+        for tag,value in localized.items():
+            append('' if tag in ('en','zh-tw') else tag,value)
         for tag in LANGS:
-            append('' if tag.startswith('zh') or tag=='en' else tag,aliases.get(tag))
+            append('' if tag.startswith('zh') or tag=='en' or tag in localized else tag,aliases.get(tag))
         if model:append('',r['name'])
-        for extra in ALIASES.get(ident,'').split('|'):
+        for extra in ALIASES.get(ident,synonyms).split('|'):
             append('',extra)
             append('',trad(extra))
         if city:fields.append('@='+city)
@@ -185,11 +222,14 @@ def build():
         out.append('\t'.join(fields))
     for city,ids in selection():
         data=labels(city,ids)
-        assert 50<=len(ids)<=100
+        local=LOCAL_MODELS.get(city,{})
+        assert 50<=len(ids)+len(local)<=100
         for ident in ids:
             cc=CITIES[city][0]
             if city=='Rome' and data[ident]['labels']['en'] in ('St. Peter’s Basilica',"St. Peter's Basilica",'Sistine Chapel',"Saint Peter's Square",'Vatican Museums','Apostolic Palace','Gardens of Vatican City'):cc='VA'
             record(ident,data[ident],cc,city,modelids.get(ident))
+        for model,(title,synonyms) in local.items():
+            record('model:'+model,{},CITIES[city][0],city,model,title,synonyms)
     others=[t.split(' ',3) for t in (BASE/'other.txt').read_text(encoding='utf8').splitlines()]
     data=labels('other',[r[2] for r in others if r[2]!='-'])
     for model,cc,ident,title in others:

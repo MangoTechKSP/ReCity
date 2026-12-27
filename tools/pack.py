@@ -13,6 +13,7 @@ out = root / 'GameData/ReCity/PluginData/Atlas'
 work = root / '.work'
 places = {
     'Brooklyn':(40.685493,-73.977743,1), 'EastRiver':(40.7061,-73.9969,1),
+    'BeijingNorth':(39.9518,116.393,1),
     'BeijingNest':(39.9929,116.3965,1), 'Wembley':(51.556,-.2795,1),
     'Allianz':(48.2188,11.6247,1), 'Bernabeu':(40.4531,-3.6883,1),
     'Maracana':(-22.9122,-43.2302,1), 'FNB':(-26.2348,27.9825,1),

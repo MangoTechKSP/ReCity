@@ -19,6 +19,17 @@ Opera Q45178
 Colosseum Q10285
 BOC Q214855
 Gate Q83973
+PeoplesHeroes Q536955
+GreatHall Q72891
+ChinaMuseum Q1074318
+MaoHall Q1154819
+Zhengyang Q197703
+NCPA Q860188
+WaterCube Q244877
+MeridianGate Q1140102
+ForbiddenCity Q80290
+DrumTower Q2741116
+GuomaoA Q2006129
 Basil Q129846
 BeijingNest Q133525
 Wembley Q128468

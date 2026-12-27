@@ -38,6 +38,7 @@ namespace ReCity {
         static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
         static readonly Mark[] history=Landmark.All.Where(l=>!l.ModernPlaza).Concat(Classic.Towers).ToArray();
         static readonly Mark[] waterSites=Cascades.All.Select(s=>new Mark(s.Id,s.Name,s.Lat,s.Lon,s.Width/2,s.Height)).ToArray();
+        bool walk,bdaDamage;
         bool classic,damage,waterfalls,imagery,recognise,reflections,animals,streamPaused;
         int damageQuality,complexity;
         bool solidBuildings;
@@ -93,6 +94,7 @@ namespace ReCity {
             animals=Read("animals",1)==1;
             // Previous versions saved automatic pauses as offline. Preserve deliberate opt-outs.
             if(Read("streamPaused",0)==1){online=true;PersistStreaming();}
+            walk=Read("walk",1)==1;bdaDamage=Read("bdaDamage",1)==1;
             classic=Read("classic",0)==1;damage=Read("damage",1)==1;
             waterfalls=Read("falls",1)==1;recognise=Read("scene",1)==1;imagery=Read("vision",1)==1;
             reflections=Read("reflections",1)==1;
@@ -106,6 +108,7 @@ namespace ReCity {
             PlayerPrefs.SetInt(Preference+"satellite",satellite?1:0);
             PlayerPrefs.SetInt(Preference+"damageQuality",damageQuality);
             PlayerPrefs.SetInt(Preference+"animals",animals?1:0);
+            PlayerPrefs.SetInt(Preference+"walk",walk?1:0);PlayerPrefs.SetInt(Preference+"bdaDamage",bdaDamage?1:0);
             PlayerPrefs.SetInt(Preference+"classic",classic?1:0);PlayerPrefs.SetInt(Preference+"damage",damage?1:0);
             PlayerPrefs.SetInt(Preference+"falls",waterfalls?1:0);PlayerPrefs.SetInt(Preference+"scene",recognise?1:0);
             PlayerPrefs.SetInt(Preference+"vision",imagery?1:0);PlayerPrefs.SetInt(Preference+"reflections",reflections?1:0);
@@ -246,10 +249,15 @@ namespace ReCity {
             if(animals)GUILayout.Label(Texts.T("可见动物")+" "+wildlife.Visible+"    "+Texts.T("死亡")+" "+wildlife.Killed);
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();traffic=GUILayout.Toggle(traffic,Texts.T("动态交通"));
-            GUILayout.Label(Texts.T("汽车 ")+cars.Cars+Texts.T("    自行车 ")+cars.Bikes+Texts.T("    批次 ")+cars.Calls);GUILayout.EndHorizontal();
+            GUILayout.Label(Texts.T("汽车 ")+cars.Cars+Texts.T("    自行车 ")+cars.Bikes+Texts.T("    批次 ")+(cars.Calls+pedestrians.Calls));GUILayout.EndHorizontal();
+            if(traffic){
+                GUILayout.BeginHorizontal();
+                walk=GUILayout.Toggle(walk,Texts.T("行人")+"  "+(walk?pedestrians.Count:0));
+                GUILayout.Label(Texts.T("撞倒")+"  "+roadContacts.Count);GUILayout.EndHorizontal();
+            }
             GUILayout.Label(Texts.T("路灯")+"  "+areas.Sum(area=>area.Lamps));
             GUILayout.BeginHorizontal();lite=GUILayout.Toggle(lite,Texts.T("性能优先"));
-            GUILayout.Label(Texts.T("草木及车辆 ")+(cars.Triangles+(mode>0 && bridge.Ready && active?grove.Faces:0))+Texts.T(" 三角面"));GUILayout.EndHorizontal();
+            GUILayout.Label(Texts.T("草木及车辆 ")+(cars.Triangles+pedestrians.Triangles+(mode>0 && bridge.Ready && active?grove.Faces:0))+Texts.T(" 三角面"));GUILayout.EndHorizontal();
             if(lens.Installed){
                 direct=GUILayout.Toggle(direct,Texts.T("跟随 ReCam 镜头   ")+(aimed?Texts.T("目标 ")+(lens.Range/1000).ToString("0.00")+" km":Texts.T("镜头周边")));
                 if(aimed)GUILayout.Label(lens.Millimetres.ToString("0.#")+" mm    "+lens.Lat.ToString("F5")+"    "+lens.Lon.ToString("F5")+Texts.T("    细节 ×")+view.Zoom.ToString("0.0"));
@@ -271,7 +279,7 @@ namespace ReCity {
             else if(solidBuildings)GUILayout.Label(Texts.T("低速时启用附近建筑的实体碰撞。")+"  ≤ 50 m/s");
             GUILayout.BeginHorizontal();damage=GUILayout.Toggle(damage,Texts.T("建筑受撞破坏")+"  ·  "+destruction.Total+Texts.T(" 栋"));
             if(damage && solids.Count>0)solids.Clear();
-            if(GUILayout.Button(Texts.T("修复全部"))){destruction.Reset(areas);TreeContacts.Reset(areas);wildlife.Reset();}GUILayout.EndHorizontal();
+            if(GUILayout.Button(Texts.T("修复全部"))){destruction.Reset(areas);TreeContacts.Reset(areas);wildlife.Reset();roadContacts.Reset(areas);}GUILayout.EndHorizontal();
             if(damage){
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(Texts.T("损毁真实程度"));
@@ -283,6 +291,16 @@ namespace ReCity {
                 }
                 GUILayout.EndHorizontal();
                 GUILayout.Label(Texts.T("所有建筑可损毁，高楼从顶部依次坍塌。"));
+                if(armory!=null && armory.Available){
+                    GUILayout.BeginHorizontal();
+                    bdaDamage=GUILayout.Toggle(bdaDamage,Texts.T("BDArmory 建筑伤害"));
+                    if(bdaDamage && destruction.Maximum>0){
+                        string target=destruction.Target;
+                        GUILayout.Label((string.IsNullOrEmpty(target)?"":Texts.Name(target,target)+" · ")+Texts.T("最近命中剩余耐久")+
+                            "  "+Mathf.CeilToInt(destruction.Remaining)+" / "+Mathf.CeilToInt(destruction.Maximum));
+                    }
+                    GUILayout.EndHorizontal();
+                }
             }
             bool old=GUILayout.Toggle(classic,Texts.T("纽约旧世贸双塔   ·   替换现代世贸一号楼"));
             if(old!=classic){

@@ -78,8 +78,43 @@ static class Program
                  "البنتاغون","El Pentagono","Pentagone","Il Pentagono","O Pentágono","Lầu Năm Góc");
         Landmark("Empire State Building",40.74844,-73.98566,"Empire State Building","ESB","帝国大厦","帝國大廈",
                  "纽约 帝国大厦","NYC ESB","エンパイア・ステート・ビルディング","뉴욕 엠파이어");
+        var beijing=cities.Single(p=>p.Name=="Beijing");
+        Check(beijing.Landmarks==79,"Beijing catalog size");
+        void Beijing(double lat,double lng,params string[] aliases)
+        {
+            var p=book.All.Single(x=>x.City==beijing && Math.Abs(x.Lat-lat)<1e-8 && Math.Abs(x.Lon-lng)<1e-8);
+            foreach(string text in aliases.Concat(new[]{p.Name,p.Display("zh-cn"),p.Display("zh-tw")}).Distinct())
+            {
+                book.Search(text,hits);
+                Check(hits.Count>0 && hits[0]==p,p.Name+" first for "+text);
+            }
+        }
+        Beijing(39.907338,116.391266,"天安门城楼","Tiananmen Gate");
+        Beijing(39.903192,116.391428,"人民英雄纪念碑");
+        Beijing(39.903502,116.387327,"Great Hall of the People");
+        Beijing(39.903716,116.395392,"国博","国家博物馆");
+        Beijing(39.901108,116.391543,"Chairman Mao Memorial Hall");
+        Beijing(39.899185,116.391617,"前门","正阳门","正陽門","Qianmen");
+        Beijing(39.897967,116.391659,"前门箭楼","Qianmen Archery Tower");
+        Beijing(39.903343,116.383549,"NCPA","国家大剧院");
+        Beijing(39.909003,116.391180,"Duanmen","端门");
+        Beijing(39.912507,116.390996,"午门","午門","Meridian Gate");
+        Beijing(39.915833,116.390830,"三大殿","太和殿","紫禁城","Palace Museum");
+        Beijing(39.919159,116.390664,"故宫内廷","Inner Court");
+        Beijing(39.939350,116.389745,"北京鼓楼和钟楼","Gulou and Zhonglou","鼓楼");
+        Beijing(39.941022,116.389640,"钟楼","Zhonglou");
+        Beijing(39.991578,116.384173,"水立方","Water Cube");
+        Beijing(39.991416,116.39044,"鸟巢","Bird's Nest");
+        Beijing(39.88225,116.4066,"祈年殿","Temple of Heaven");
+        Beijing(39.91150,116.460236,"中信大厦","CITIC Tower");
+        Beijing(39.91381,116.457965,"央视总部","CCTV Headquarters");
+        Beijing(39.910975,116.452366,"国贸三期A座","中国国际贸易中心3期","China World Trade Center Tower III");
+        Beijing(39.911523,116.454590,"国贸三期B座","CWTC 3B");
+        Beijing(39.905920,116.453060,"银泰中心","Yintai Center");
+        Beijing(39.918888,116.454395,"京广中心","Jingguang Center");
+        Beijing(39.916441,116.454297,"财富金融中心","Fortune Financial Center");
         book.Search("",hits);
-        Check(hits.Count==854+1163,"offline catalog size");
+        Check(hits.Count==854+1171,"offline catalog size");
         using(var data=typeof(PlaceBook).Assembly.GetManifestResourceStream("ReCity.Places.gz"))
             Console.WriteLine("PASS {0} checks, {1} places, {2} bytes",checks,hits.Count,data.Length);
     }

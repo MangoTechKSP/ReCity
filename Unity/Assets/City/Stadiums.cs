@@ -107,14 +107,14 @@ namespace ReCity {
                 var foot=Tier(0);
                 for(int i=0;i<n;i+=2)Strip(foot[i]+Vector3.up*.22f,prev[i]+Vector3.up*.33f,1.32f,0xc8bfb1);
             }
-            JoinRings(prev,Track(n,sx-1,sz-1,1,power),0x4b4547,0,true);
+            JoinRings(prev,Track(n,sx-1,sz-1,1,power),nest?0xd84427:0x4b4547,nest?8:0,true);
             var edge=Track(n,x,z,h,power,slope);
             var mouth=Track(n,ox+4,oz+5,h-(nest?11:5),athletics?2.5f:3.7f,slope*.59f);
             if(nest){
                 // The red inner bowl and the independent saddle-shaped steel envelope.
-                JoinRings(Track(n,sx-1,sz-1,1),Track(n,sx+1,sz+1,h-10,2,slope*.9f),0x9b2828);
+                JoinRings(Track(n,sx-1,sz-1,1),Track(n,sx+1,sz+1,h-10,2,slope*.9f),0xbd3725,8);
                 var apron=Track(n,x-21,z-21,1);
-                JoinRings(edge,mouth,0xb8babc);
+                JoinRings(edge,mouth,0xbbab9c,8);
                 NestLacing(apron,edge,mouth);
             }else if(allianz){
                 PillowSkin(x,z,h,power);
@@ -193,7 +193,7 @@ namespace ReCity {
                     var nrm=j<steps?V(p.x,0,p.z).normalized:Vector3.up;
                     var cross=Vector3.Cross(q-p,nrm).normalized*width*.5f;
                     int col=b%3==0?0x9fa3a3:b%3==1?0xe4dfdb:0xbdbfbf;
-                    Quad(Trim(p-cross),Trim(p+cross),Trim(q+cross),Trim(q-cross),col);
+                    Quad(Trim(p-cross),Trim(p+cross),Trim(q+cross),Trim(q-cross),col,8);
                     if(!far && b%3==0)Quad(Trim(p-cross),Trim(p-cross-nrm*.62f),Trim(q-cross-nrm*.62f),Trim(q-cross),0x727d84);
                     if(!far && b%9==0 && j<steps)Strip(p+nrm*.36f,q+nrm*.36f,.48f,0xff5831,5);
                 }

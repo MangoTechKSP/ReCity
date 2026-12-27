@@ -91,12 +91,12 @@ namespace ReCity
             for(int i=0;i<localMarks.Count;i++){
                 var l=localMarks[i];
                 var p=G.Local(l.Lat,l.Lon);
-                var anchor=Batch.P(p,l==Landmark.Brooklyn?0:G.H(p));
+                var anchor=Batch.P(p,SiteGround(l,p));
                 var part=new Structure();
                 if(l==Classic.Towers[0] || l==Classic.Towers[1])Classic.Tower(part.Far,anchor,l,true);
                 else new Landmark(part.Far,anchor,l,true).Build();
                 float radius=l==Landmark.Brooklyn || l.Id=="Sands" || l.Id=="ESB" || l.Id=="Oculus"?0:l.Radius;
-                reservations.Add(new SitePlan(p,l.Angle,radius,part.Far));
+                if(!ReserveBeijing(l,p,part.Far))reservations.Add(new SitePlan(p,l.Angle,radius,part.Far));
                 if((int)Grid.TileX(l.Lon)==G.X && (int)Grid.TileY(l.Lat)==G.Y)prepared[i]=part;
             }
             var north=Classic.Towers[0];

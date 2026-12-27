@@ -131,6 +131,25 @@ Monas|National Monument, Jakarta, Indonesia|a tall square white monument and a g
 Bitexco|Bitexco Financial Tower, Ho Chi Minh City, Vietnam|a tapering flower bud shaped glass tower with an oval helicopter landing pad sticking out of the side
 Qutb|Qutb Minar, Delhi, India|a tapered red sandstone fluted minaret with narrow projecting balconies and pale marble upper levels
 Heaven|Hall of Prayer for Good Harvests, Temple of Heaven, Beijing, China|a circular red temple with three tiers of blue tiled eaves above white marble steps
+MeridianGate|Meridian Gate, Wumen, Forbidden City, Beijing, China|a U-shaped red palace gate with five golden roofed pavilions along the main wall and two projecting wings
+ForbiddenCity|Three Great Halls, Forbidden City, Beijing, China|the Hall of Supreme Harmony and two other golden tiled throne halls on a three-tiered white marble terrace with flights of stone stairs
+InnerCourt|Inner Court of the Forbidden City, Beijing, China|the Palace of Heavenly Purity and a smaller square pavilion among tightly packed yellow tiled roofs and enclosed red courtyards
+PeoplesHeroes|Monument to the People's Heroes, Tiananmen Square, Beijing, China|a tall rectangular granite stele with a gold Chinese inscription and carved reliefs on a white stepped pedestal in the middle of a huge plaza
+GreatHall|Great Hall of the People, Tiananmen Square, Beijing, China|a long pale stone building with a red circular emblem above twelve tall round columns and a wide granite staircase
+ChinaMuseum|National Museum of China, Tiananmen Square, Beijing, China|the broad ochre museum with two long wings and a monumental square pillared gateway framing a recessed west entrance
+MaoHall|Mausoleum of Mao Zedong, Tiananmen Square, Beijing, China|a low square memorial hall surrounded by pale square columns with a double golden roof and broad steps
+Zhengyang|Zhengyangmen Gate Tower, Qianmen, Beijing, China|a red timber gatehouse with three rows of dark green eaves on a long grey stone wall with a single arched gateway
+Qianmen|Zhengyangmen Archery Tower, Qianmen, Beijing, China|a grey brick fortress with four rows of small square arrow windows under a double tiled roof facing Qianmen Street
+NCPA|National Centre for the Performing Arts, the Giant Egg, Beijing, China|a silver titanium half ellipsoid with a sweeping central glass curtain reflected in the surrounding oval pool
+WaterCube|Beijing National Aquatics Center, Water Cube, Olympic Green, Beijing, China|a low rectangular Olympic swimming venue clad in translucent blue bubble cells next to the Bird's Nest stadium
+DrumTower|Beijing Drum Tower, Gulou, Beijing, China|a broad vermilion drum tower with sweeping tiled roofs above three arches overlooking the hutong rooftops
+BellTower|Beijing Bell Tower, Zhonglou, Beijing, China|a square grey brick bell tower with arched openings and a dark tiled roof across a courtyard from the red Drum Tower
+Duanmen|Duanmen Gate, Imperial City, Beijing, China|a single gatehouse with two golden eaves on a red wall pierced by five arches between Tiananmen and the Meridian Gate
+GuomaoA|China World Trade Center Tower III, Guomao Tower 3A, Beijing, China|a tall rectangular glass skyscraper with vertical silver fins and a screened flat crown in the Guomao skyline
+GuomaoB|China World Trade Center Tower 3B, Hotel Jen, Guomao, Beijing, China|a rounded glass office and hotel tower with pleated sides and open roof trusses alongside its taller square neighbour
+Yintai|Beijing Yintai Centre, Park Hyatt Beijing, China|three pale rectangular towers on a shared podium with a tall square rooftop lantern on the central hotel
+JingGuang|Jing Guang Centre, Beijing, China|a blue glass skyscraper with a quarter circle facade and dark horizontal bands in the Beijing business district
+Fortune|Beijing Fortune Financial Center, Beijing, China|a tall blue glass office tower split into two vertical blades with sloping ends at the roof
 Corcovado|Christ the Redeemer on Corcovado, Rio de Janeiro, Brazil|a monumental stone statue of Christ with outstretched arms overlooking Rio from a wooded mountain
 USCapitol|United States Capitol, Washington DC, USA|a broad white neoclassical building with a ribbed dome crowned by a bronze statue and two symmetrical wings
 Kukulkan|El Castillo, Chichen Itza, Yucatan, Mexico|a square Mayan step pyramid with steep stone staircases up to a small temple
@@ -200,7 +219,14 @@ def parse():
     items=[line.split('|') for line in TEXT.splitlines()]
     names=[i[0] for i in items]
     wanted={'WTCClassic','BrooklynBridge'}
-    for path,cls in [('Landmarks','Mark'),('NYMidtown','Mark'),('NYHarbor','Mark'),('TradePlaza','Mark'),('EuropeSet','Mark'),('AsiaSet','Mark'),('AmericasSet','Mark'),('GulfSet','Mark'),('AncientSet','Mark'),('OrientSet','Mark'),('PacificSet','Mark'),('NYModernSet','Mark'),('NYCultureSet','Mark'),('Cascades','FallSite')]:
+    for path,cls in [
+        ('Landmarks','Mark'),('NYMidtown','Mark'),('NYHarbor','Mark'),('TradePlaza','Mark'),
+        ('EuropeSet','Mark'),('AsiaSet','Mark'),('AmericasSet','Mark'),('GulfSet','Mark'),
+        ('AncientSet','Mark'),('OrientSet','Mark'),('PacificSet','Mark'),
+        ('NYModernSet','Mark'),('NYCultureSet','Mark'),
+        ('BeijingPalace','Mark'),('BeijingAxis','Mark'),('BeijingNorth','Mark'),('BeijingCBD','Mark'),
+        ('Cascades','FallSite')
+    ]:
         f=ROOT/'Unity'/'Assets'/'City'/(path+'.cs')
         wanted.update(re.findall(r'new '+cls+r'\("([^"]+)"',f.read_text(encoding='utf-8-sig')))
     assert len(set(names))==len(names) and set(names)==wanted,(wanted-set(names),set(names)-wanted)

@@ -45,10 +45,7 @@ namespace ReCity {
             lot=building;grid=g;impact=contact;
             random=new System.Random(building.Stamp);
             float height=lot.Top-lot.Base;
-            float capacity=130+Mathf.Sqrt(lot.Area)*Mathf.Sqrt(Mathf.Max(height,2))*12;
-            // Reinforced high-rises withstand local damage. Use the same
-            // threshold in every detail tier, including replay from a tile.
-            if(height>=55)capacity=Mathf.Max(11000,capacity*Mathf.Lerp(2.2f,3.1f,Mathf.InverseLerp(55,400,height)));
+            float capacity=StructureHealth.Capacity(lot);
             force=Mathf.Clamp(Mathf.Sqrt(energy/capacity),.32f,2.3f);
             full=energy>=capacity;
             impulse=Vector3.ClampMagnitude(velocity*.09f,12)*force;

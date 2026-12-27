@@ -37,6 +37,7 @@ namespace ReCity
         public readonly Housing Housing;
         public int Inferred;
         public Traffic Flow;
+        public Walkers Walkers;
         public Canopy Canopy;
         public int Count,Measured,Estimated,Routes,Special,Laser,Registered;
         readonly List<Mark> localMarks=new List<Mark>();
@@ -45,6 +46,8 @@ namespace ReCity
         readonly int[] counts=new int[64];
         public District(Grid g) {
             G=g;half=g.Size*.5f;scale=Pixels/g.Size;Housing=new Housing(g.Size);
+            oldBeijing=g.Lat>39.86 && g.Lat<39.97 && g.Lon>116.33 && g.Lon<116.45;
+            if(oldBeijing)palaceOrigin=g.Local(39.915833,116.390830);
             if(!g.Distant)Mask=new byte[Pixels*Pixels];
             foreach(var l in Landmark.All) {
                 if(l.ModernPlaza && g.Historic)continue;
@@ -303,6 +306,24 @@ namespace ReCity
                 if(f.Min==0)height=Mathf.Min(height,6);
                 style=0;c=0x736f62;roof=0x898573;
             }
+            bool imperial=false;
+            int first=0;float rise=0;
+            bool court=oldBeijing && paths.Count==1 && TraditionalLot(f,r,ctr,area,height,out imperial,out first,out rise);
+            bool palace=oldBeijing && ImperialParcel(ctr);
+            if(palace){
+                high=Mathf.Max(high,PalaceLevel()+.5f);
+                if(!court){
+                    // Narrow boundary walls and irregular wings keep their true plan.
+                    style=0;c=0x974437;roof=area>92?0x996639:0x796453;
+                    if(f.H==5 && f.Min==0)height=area<120?3.35f:5.5f;
+                }
+            }
+            if(court){
+                if(f.Min==0 && (f.H==5 || f.H<=0))height=Mathf.Clamp(3.2f+rise+Mathf.Sqrt(area)*.05f,4.2f,imperial?10:7.3f);
+                c=imperial?0xa34433:0x86817a;
+                style=imperial?0:2;
+                roof=imperial?(area>175?0xcc8526:0xb6772b):(area>148?0x504f4b:0x5a5b59);
+            }
             float baseY=G.H(ctr),floor=f.Min>0?baseY+f.Min:low-2.5f,top=high+height;
             if(height>=24 && !ElevatedSpan(f)){
                 float bottom=Foundation(paths,Mathf.Min(low,baseY));
@@ -310,6 +331,7 @@ namespace ReCity
             }
             int key=Housing.Add(paths,min,max,floor,top,high,area,c,roof,style);
             Buildings.Seed=Details.Seed=key;
+            float eaves=court?top-rise:top;
             foreach(var ring in paths) {
                 Vector2 a=ring[ring.Count-1];
                 foreach(var b in ring) {
@@ -319,15 +341,20 @@ namespace ReCity
                             int n=Math.Max(1,(int)(len/4));
                             for(int j=0;j<=n;j++)Circle(Vector2.Lerp(a,b,(float)j/n),3.4f,Block);
                         }
-                        Buildings.Face(P(a,floor),P(b,floor),P(b,top),P(a,top),c,style,len,top-floor,floor-high);
-                        if(!G.Distant && !ancientPlaza && G.Complexity>0 && area>180 && len>4 && height>5)
+                        Buildings.Face(P(a,floor),P(b,floor),P(b,eaves),P(a,eaves),c,style,len,eaves-floor,floor-high);
+                        if(!palace && !court && !G.Distant && !ancientPlaza && G.Complexity>0 && area>180 && len>4 && height>5)
                             Details.Face(P(a,top),P(b,top),P(b,top+.52f),P(a,top+.52f),roof);
                     }
                     a=b;
                 }
             }
+            if(court){
+                CourtyardRoof(r,first,eaves,top,roof,imperial);
+                Fill(paths,Block);
+                return;
+            }
             Fill(paths,Block,top,roof);
-            if(!G.Distant && !ancientPlaza && G.Complexity>=2 && area>320 && paths.Count==1 && height>7 && Fits(r,ctr,3))
+            if(!palace && !G.Distant && !ancientPlaza && G.Complexity>=2 && area>320 && paths.Count==1 && height>7 && Fits(r,ctr,3))
                 new Equipment(Details,P(ctr,top)).Build();
         }
         float FromRaster(List<List<Vector2>> paths,Vector2 min,Vector2 max) {
@@ -454,6 +481,7 @@ namespace ReCity
                 else if(f.Class=="residential" || f.Class=="commercial" || f.Class=="industrial" || f.Class=="retail")Fill(f.Paths,Urban);
                 else if(f.Class=="runway" || f.Class=="aerodrome" || f.Class=="pitch" || f.Class=="parking")Fill(f.Paths,Block);
             }
+            BeijingSquare();
             var prepared=PrepareSites();
             BuildParcels(data);
             // No scatter pass follows a distant build. Retain only the lots and geometry.
@@ -481,9 +509,9 @@ namespace ReCity
                     var axis=new Vector2(Mathf.Cos(l.Angle),Mathf.Sin(l.Angle));
                     int limit=l==Landmark.Brooklyn?524:43;
                     for(int x=-limit;x<=limit;x+=6)Circle(p+axis*x,17,Block);
-                }else Circle(p,l.Radius,Block);
+                }else if(!BeijingFootprint(l))Circle(p,l.Radius,Block);
                 if((int)Grid.TileX(l.Lon)==G.X && (int)Grid.TileY(l.Lat)==G.Y) {
-                    Vector3 anchor=P(p,l==Landmark.Brooklyn?0:G.H(p));
+                    Vector3 anchor=P(p,SiteGround(l,p));
                     var part=prepared[index];
                     if(l==Classic.Towers[0])Classic.BuildPlaza(this,anchor);
                     if(!G.Distant || part.Far.Triangles==0){
@@ -529,9 +557,11 @@ namespace ReCity
                 Foliage.Scatter(this);
                 foreach(var landmark in localMarks)
                     if(landmark.Id=="Pentagon")CourtTrees(landmark);
+                    else if(landmark.Id=="InnerCourt")ImperialGarden(landmark);
             } else Plants.Clear(); // Placed trees also need to wait for the visible near canopy.
             Canopy=new Canopy(Plants,G.Size);
             Flow=new Traffic(G,G.Distant?EmptyRoads:data);
+            if(!G.Distant)Walkers=new Walkers(this,data);
             G.Lidar=G.TreePoints=G.Cover=G.Ortho=null;
         }
         // Plant only inside the open pentagonal court. The five fan-shaped

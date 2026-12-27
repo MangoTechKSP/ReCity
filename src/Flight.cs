@@ -46,6 +46,8 @@ namespace ReCity
         Grove grove;
         readonly TreeContacts treeContacts=new TreeContacts();
         MotorPool cars;
+        WalkerPool pedestrians;
+        readonly RoadContacts roadContacts=new RoadContacts();
         Wildlife wildlife;
         readonly ViewCone view=new ViewCone();
         ReCamLink lens;
@@ -121,7 +123,7 @@ namespace ReCity
                 scene=new SceneReader();
                 cloudMirror=new SkyHistory(shaders.First(s=>s.name=="ReCity/SkyHistory"),material,glass);
                 mirror=new StreetProbe(shaders.First(s=>s.name=="ReCity/Probe"),material,glass);
-                grove=new Grove(leaf);cars=new MotorPool(fleet);
+                grove=new Grove(leaf);cars=new MotorPool(fleet);pedestrians=new WalkerPool(fleet);
                 wildlife=new Wildlife(fleet);
                 bridge=new VegetationBridge(bundle.LoadAllAssets<ComputeShader>().FirstOrDefault(),areas){Mode=mode};
                 GameEvents.onHideUI.Add(Hide);GameEvents.onShowUI.Add(Unhide);
@@ -132,6 +134,7 @@ namespace ReCity
                 }
                 StartToolbar();
                 PositionApi.Bind(this);
+                armory=new ArmoryBridge(ArmoryActive,ArmoryTrace,ArmoryBlast);
                 Debug.Log("[ReCity] Sol Earth ready | Alt+Y | OSMRoads="+osm+" | network="+online+" | mode="+mode);
             } catch(Exception e) {Debug.LogError("[ReCity] Could not start: "+e);enabled=false;}
         }
@@ -139,6 +142,7 @@ namespace ReCity
         void Unhide(){hidden=false;}
         void OnDisable(){ClosePosition();RangeLock(false);cityLights?.Clear();if(destruction!=null)destruction.Burns.Enabled=false;}
         void OnDestroy() {
+            armory?.Dispose();
             PositionApi.Unbind(this);
             cityLights?.Dispose();
             solids.Clear();
@@ -149,7 +153,7 @@ namespace ReCity
             cloudMirror?.Dispose();mirror?.Dispose();destruction?.Dispose();bridge?.Dispose();
             foreach(var a in areas)a.Dispose();
             grove?.Dispose();if(material)Object.Destroy(material);
-            cars?.Dispose();if(leaf)Object.Destroy(leaf);
+            pedestrians?.Dispose();cars?.Dispose();if(leaf)Object.Destroy(leaf);
             if(fleet)Object.Destroy(fleet);
             if(glass)Object.Destroy(glass);
             if(bundle)bundle.Unload(true);
@@ -220,6 +224,7 @@ namespace ReCity
             }
             if(mode>0 && bridge.Ready || savedSites.Count>0 || previewSite!=null)treeContacts.Sweep(areas,earth,bridge.Ksc,lite,mode==0 || !bridge.Ready);
             if(animals)wildlife.Sweep(areas,earth);
+            if(roads && traffic && !transfer.Busy)roadContacts.Sweep(areas,earth,walk,lite);
             if(!damage)return;
             destruction.Ordinary=blocks;
             try{destruction.Sweep(areas,earth,lite);}
@@ -284,22 +289,34 @@ namespace ReCity
                 active && render && reflections && !lite && areas.Count!=0,light);
             cityLights?.Tick(areas,active && render && show,blocks,coverageLat,coverageLon);
             if(!active){Reflect(false,light);return;}
+            if(!FlightDriver.Pause && !transfer.Busy && !MapView.MapIsEnabled){
+                try{destruction.Flush(lite);}
+                catch(Exception ex){bdaDamage=false;Debug.LogError("[ReCity] Weapon damage paused: "+ex);}
+            }
             destruction.Animate(FlightDriver.Pause?0:Time.deltaTime,light);
             bool moving=render && roads && traffic && SystemInfo.supportsInstancing && TimeWarp.CurrentRate<=4 && view.Near(view.Focus,1450);
-            cars.Clear();
+            cars.Clear();pedestrians.Clear();
             foreach(var a in areas){
                 a.Rebase(earth);
                 a.Visible(render,roads,blocks,view,lite);
+                a.TrafficActive=a.WalkingActive=false;
                 if(!moving || a.G.Distant)continue;
                 var tr=a.Root.transform;
                 var local=tr.InverseTransformPoint(view.Focus);
                 if(Mathf.Max(Mathf.Abs(local.x),Mathf.Abs(local.z))>a.G.Size*.5f+1100 ||
                     Mathf.Abs(local.y-a.G.H(new Vector2(local.x,local.z)))>1100)continue;
-                cars.Submit(a.Flow,FlightDriver.Pause?0:Time.deltaTime,tr.localToWorldMatrix,local,view);
+                float dt=FlightDriver.Pause?0:Time.deltaTime;
+                a.TrafficActive=true;
+                cars.Submit(a.Flow,dt,tr.localToWorldMatrix,local,view);
+                if(walk && a.Walkers!=null && Mathf.Max(Mathf.Abs(local.x),Mathf.Abs(local.z))<a.G.Size*.5f+300 &&
+                    Mathf.Abs(local.y-a.G.H(new Vector2(local.x,local.z)))<300){
+                    a.WalkingActive=true;
+                    pedestrians.Submit(a.Walkers,dt,tr.localToWorldMatrix,local,view);
+                }
             }
             if(render)destruction.Burns.Draw(view,light);
             Reflect(render,light);
-            if(moving)cars.Finish();
+            if(moving){cars.Finish();if(walk)pedestrians.Finish();}
             if(render && animals)wildlife.Draw(areas,view,lite,FlightDriver.Pause?0:Time.deltaTime,light,bridge.Ksc,earth);
             if(render && (mode>0 && bridge.Ready || savedSites.Count>0 || previewSite!=null))grove.Draw(areas,view,lite,lightDirection,bridge.Ksc,earth,mode==0 || !bridge.Ready);
         }

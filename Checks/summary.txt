@@ -1,1 +1,1 @@
-tiles=728 buildings=1780247 survey=26831 estimated=770008 roads=2446893 landmarks=153 trees=2317301 maxTriangles=602710 lidar=11984 worldCover=728 treeInventory=111974 registeredDrawn=52808 imageryTiles=205 inferredBuildings=51705 orthophotos=45
+tiles=734 buildings=1794282 survey=26831 estimated=772010 roads=2453528 landmarks=172 trees=2326995 maxTriangles=602710 lidar=11984 worldCover=734 treeInventory=111974 registeredDrawn=52808 imageryTiles=238 inferredBuildings=63254 orthophotos=45

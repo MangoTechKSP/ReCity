@@ -3,8 +3,8 @@ using UnityEngine;
 namespace ReCity {
     public sealed partial class Landmark {
         static readonly Mark[] AsiaSet={
-            new Mark("ChinaZun","北京中信大厦 · 中国尊",39.91139,116.46028,58,528,-5),
-            new Mark("CCTV","中央电视台总部大楼",39.91347,116.45805,102,234,-5),
+            new Mark("ChinaZun","北京中信大厦 · 中国尊",39.91150,116.460236,58,528,.3f),
+            new Mark("CCTV","中央电视台总部大楼",39.91381,116.457965,117,234),
             new Mark("MacauTower","澳门旅游塔",22.17972,113.53667,35,338),
             new Mark("ICC","香港环球贸易广场",22.30338,114.16018,57,484,-17),
             new Mark("IndiaGate","印度门",28.612864,77.229306,20,42,77),
@@ -36,90 +36,170 @@ namespace ReCity {
         }
         void AsianZun(){
             // Rounded square, 78 m at grade, 54 m at the 385 m waist and
-            // 69 m at the crown. The curved parapet rises toward the corners.
-            int n=far?16:40;
-            Vector3[] section(float y,float offset){
+            // 69 m at the crown. The canopy rises at the entrances while
+            // the crown dips on the same four axes.
+            int n=far?16:48;
+            float mid(Vector3 p){
+                float q=1-Mathf.Abs(p.x*p.z)*2/Mathf.Max(.01f,p.x*p.x+p.z*p.z);
+                return q*q;
+            }
+            Vector3[] section(float y,float offset=0){
                 float t=(y-385)/(y>385?143:385);
                 float w=27+(y>385?7.5f:12)*t*t+offset;
                 var ring=Ring(n,1,y);
                 for(int i=0;i<n;i++){
                     var p=ring[i];
-                    float h=1-Mathf.Abs(p.x*p.z)*2;
                     float r=w/Mathf.Pow(Mathf.Pow(p.x,8)+Mathf.Pow(p.z,8),.125f);
-                    ring[i]=V(p.x*r,y-h*h*Mathf.Max(0,y-484)*.27f,p.z*r);
+                    ring[i]=V(p.x*r,y-mid(p)*Mathf.Max(0,y-484)*.27f,p.z*r);
                 }
                 return ring;
             }
-            float[] floors=far?new float[]{-3,115,258,385,470,528}:
-                new float[]{-4,15,44,83,122,161,200,239,278,317,352,385,420,451,477,491,504,516,525,528};
-            var bottom=section(floors[0],0);
+            float[] floors=far?new float[]{-4,32,115,258,385,470,505,528}:
+                new float[]{-4,24,44,83,122,161,200,239,278,317,352,385,420,451,477,491,504,516,525,528};
+            var bottom=section(floors[0]);
             for(int k=1;k<floors.Length;k++){
                 float y=floors[k];
-                var top=section(y,0);
-                Loft(bottom,top,y>491?0x879fae:0x7091a5,y==528?5:4,false,floors[k-1]);
+                var top=section(y);
+                Loft(bottom,top,y>491?0x87a0ae:0x738fa4,3,false,floors[k-1]);
                 if(!far){
                     for(int j=0;j<n;j++){
-                        var a=bottom[j];var b=top[j];
-                        if(j%5==0 || y>477)Beam(a,b,j%5==0?.46f:.19f,0xb6c5ce,0,4);
+                        int next=(j+1)%n;
+                        var normal=Vector3.Cross(bottom[next]-bottom[j],top[j]-bottom[j]).normalized;
+                        for(int f=0;f<2;f++){
+                            var a=Vector3.Lerp(bottom[j],bottom[next],f*.5f);
+                            var b=Vector3.Lerp(top[j],top[next],f*.5f);
+                            BeijingStrip(a,b,normal,f==0?.34f:.16f,0xb7c3c9,.19f);
+                        }
                     }
-                    if(k%3==1 && y>70 && y<480)
-                        Loft(section(y-.94f,.17f),section(y,.17f),0x36464f,0,false);
                 }
                 bottom=top;
             }
+            if(!far){
+                foreach(float h in new[]{66f,129,192,251,313,374,432,487}){
+                    Loft(section(h-2,.09f),section(h+2,.09f),0x505e68,0,false);
+                    for(int i=-1;i<=1;i++)
+                        Loft(section(h+i-.14f,.16f),section(h+i+.14f,.16f),0x7a878c,0,false);
+                }
+            }
             var rim=section(528,-1.1f);
-            Loft(bottom,rim,Steel,0,false);
-            Loft(section(501,-1.1f),rim,Dark,16,false);
-            Drum(n,28,28,496,501,Dark);
-            Box(25,26,499,505,Steel);
-            if(!far)for(int i=0;i<4;i++){
-                float a=i*Mathf.PI*.5f;
-                for(int j=-3;j<4;j++){
-                    var p=Rotate(V(j*9,0,39),a);
-                    Beam(p,p+Vector3.up*15,.49f,White,0,6);
+            var deck=section(501,-1.9f);
+            for(int i=0;i<n;i++)deck[i].y=501;
+            for(int i=0;i<n;i++){
+                int j=(i+1)%n;
+                Quad(bottom[i],bottom[j],rim[j],rim[i],0xd4d6d6);
+                Quad(deck[j],deck[i],rim[i],rim[j],0x647780,3,501);
+                m.Tri(World(V(0,501,0)),World(deck[i]),World(deck[j]),Dark);
+                if(!far){
+                    Beam(bottom[i],bottom[j],.34f,0xf3d59c,5,4);
+                    Beam(rim[i],deck[i],.29f,Steel,0,4);
+                }
+            }
+            Box(25,26,501,505,Steel);
+            Box(17,18,505,507,Dark);
+            var lip=section(0);var inner=section(25,.31f);
+            for(int i=0;i<n;i++){
+                float f=mid(lip[i]);
+                lip[i]*=1.025f+f*.128f;
+                lip[i].y=1+f*14;
+            }
+            for(int i=0;i<n;i++){
+                int j=(i+1)%n;
+                Quad(lip[i],lip[j],inner[j],inner[i],0xc2cdd2);
+                if(!far){
+                    Beam(lip[i],lip[j],.47f,0xf3e2bc,5,4);
+                    Beam(lip[i],inner[i],.26f,0xe5e5df,0,4);
                 }
             }
         }
         void AsianCctv(){
-            // An offset loop turns a right angle twice at the roof and twice
-            // at the podium. The underside stays visible through the opening.
-            void segment(Vector3[] a,Vector3[] b,int rows){
-                Loft(a,b,0x637482,3,true,a[0].y);
-                Quad(a[3],a[2],a[1],a[0],Dark,16);
-                if(far)return;
-                for(int i=0;i<4;i++){
-                    int j=(i+1)%4;
-                    Vector3 outDir=Vector3.Cross(a[j]-a[i],b[i]-a[i]).normalized*.38f;
-                    int cols=Mathf.Max(2,Mathf.RoundToInt((a[j]-a[i]).magnitude/13));
-                    Vector3 node(int c,int r){
-                        float u=(float)c/cols,v=(float)r/rows;
-                        return Vector3.Lerp(Vector3.Lerp(a[i],a[j],u),Vector3.Lerp(b[i],b[j],u),v)+outDir;
-                    }
-                    for(int r=0;r<rows;r++){
-                        for(int c=0;c<cols;c++){
-                            float w=(c==0 || r==0 || r==rows-1)?.35f:.22f;
-                            Beam(node(c,r),node(c+1,r+1),w,0xaebbc1,0,4);
-                            if((r+c)%3!=1 || r<2 || r>=rows-2)
-                                Beam(node(c+1,r),node(c,r+1),w,0x3e505a,0,4);
-                        }
-                        Beam(node(0,r),node(0,r+1),.47f,Steel,0,4);
+            // Each axis leans by 6 degrees. The podium fills the NE elbow,
+            // the cantilever the SW, with two opposite cells carried up
+            // continuously as towers. Emit only exposed faces, including the
+            // soffit at 161 m. Adjacent cells share exactly the same corners.
+            const float lean=.105104f;
+            Vector3 point(int x,int z,int level){
+                float px=x==0?-80:x==1?-20:x==2?40:80;
+                float pz=z==0?-84:z==1?-32:z==2?44:84;
+                float dx=x<2?lean:-lean,dz=z<2?lean:-lean;
+                // Intersect each inclined corner with the one roof plane.
+                const float slope=12f/(164-468*lean);
+                float h=level==0?-4:level==1?47:level==2?161:
+                    (222+slope*(pz-px))/(1-slope*(dz-dx));
+                return V(px+h*dx,h,pz+h*dz);
+            }
+            bool filled(int i,int j,int k){
+                if(i<0||i>2||j<0||j>2||k<0||k>2)return false;
+                return k==0?(i==2||j==2):k==1?(i==0&&j==2||i==2&&j==0):(i==0||j==0);
+            }
+            void face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,int level){
+                Quad(a,b,c,d,0x6e8391,3,a.y);
+                var normal=Vector3.Cross(b-a,d-a).normalized;
+                int columns=Mathf.Max(1,Mathf.RoundToInt((b-a).magnitude/(far?28:14)));
+                int rows=level==0?3:level==1?7:4;
+                if(far)rows=(rows+1)/2;
+                Vector3 grid(int x,int y){
+                    float v=(float)y/rows;
+                    return Vector3.Lerp(Vector3.Lerp(a,d,v),Vector3.Lerp(b,c,v),(float)x/columns);
+                }
+                // Strengthen the diagonals approaching the elbows, leave
+                // more open diamonds through the middle of each shaft.
+                for(int y=0;y<rows;y++){
+                    bool edge=level==1?y==rows-1:y==0;
+                    for(int x=0;x<columns;x++){
+                        bool dense=edge || (!far && (y+2*x+level)%5==0);
+                        float width=far?.86f:dense?.73f:.51f;
+                        if(dense||(x+y)%2==0)
+                            BeijingStrip(grid(x,y),grid(x+1,y+1),normal,width,0x2f404d,.18f);
+                        if(dense||(x+y)%2!=0)
+                            BeijingStrip(grid(x+1,y),grid(x,y+1),normal,width,0x324551,.22f);
                     }
                 }
+                if(!far)BeijingStrip(a,d,normal,.72f,0x43515c,.21f);
+                if(level==2){
+                    BeijingStrip(d,c,normal,.94f,0xb6c1c2,.19f);
+                    if(!far)BeijingStrip(a,b,normal,.85f,0x35444b,.22f);
+                }
             }
-            segment(Rect(142,56,-3,0,39),Rect(140,56,34,0,36),3);
-            segment(Rect(53,89,-3,45,-33.5f),Rect(53,87,34,42,-35.5f),3);
-            segment(Rect(49,58,34,-45,36),Rect(49,58,234,-28,16),14);
-            segment(Rect(52,46,34,42,-54),Rect(52,46,210,25,-36),12);
-            var lo=Rect(49,58,168,-28,-42);
-            var hi=Rect(49,58,224,-28,-42);
-            hi[0].y=hi[1].y=234;hi[2].y=hi[3].y=210;
-            segment(lo,hi,4);
-            // Complete the elbow without a coplanar section on the crown.
-            // The second leg is still leaning to the west at this height.
-            segment(Rect(6.65f,45,168,-.20f,-40.8f),Rect(2.54f,45,209.94f,-2.25f,-36),3);
-            if(!far){
-                for(int i=0;i<7;i++)Box(1,45,234,234.1f,0xe5e3db,0,-47+i*6,16);
-                for(int i=0;i<2;i++)Box(1.2f,1.2f,232,234.3f,0xd8543a,5,-51,41-i*51);
+            for(int k=0;k<3;k++)for(int j=0;j<3;j++)for(int i=0;i<3;i++){
+                if(!filled(i,j,k))continue;
+                var a=point(i,j+1,k);var b=point(i+1,j+1,k);
+                var c=point(i+1,j,k);var d=point(i,j,k);
+                var e=point(i,j+1,k+1);var f=point(i+1,j+1,k+1);
+                var g=point(i+1,j,k+1);var h=point(i,j,k+1);
+                if(!filled(i,j+1,k))face(a,b,f,e,k);
+                if(!filled(i+1,j,k))face(b,c,g,f,k);
+                if(!filled(i,j-1,k))face(c,d,h,g,k);
+                if(!filled(i-1,j,k))face(d,a,e,h,k);
+                if(!filled(i,j,k+1)){
+                    Quad(e,f,g,h,k==2?0x839097:0x999c99);
+                    if(!far){
+                        var n=Vector3.Cross(f-e,h-e).normalized;
+                        for(int r=1;r<9;r++){
+                            float t=r/9f;
+                            BeijingStrip(Vector3.Lerp(e,f,t),Vector3.Lerp(h,g,t),n,.54f,0x626f79);
+                        }
+                        if(k==0)Box(15,9,47,48.6f,0x63707a,0,(e.x+g.x)*.5f,(e.z+g.z)*.5f);
+                    }
+                }
+                if(k==2&&!filled(i,j,k-1)){
+                    Quad(d,c,b,a,0x77818a,16);
+                    var n=Vector3.down;
+                    for(int r=0;r<3;r++){
+                        float t=r/3f,u=(r+1)/3f;
+                        BeijingStrip(Vector3.Lerp(a,b,t),Vector3.Lerp(d,c,u),n,.78f,0x46545c);
+                        BeijingStrip(Vector3.Lerp(a,b,u),Vector3.Lerp(d,c,t),n,.78f,0x46545c);
+                    }
+                    if(!far&&i==0&&j==0){
+                        // The public viewing gallery below the overhang.
+                        for(int r=0;r<4;r++){
+                            float x=d.x+9+r*10;
+                            var frame=Rect(7,7,160.75f,x,d.z+12);
+                            var light=Rect(6.3f,6.3f,160.68f,x,d.z+12);
+                            Quad(frame[3],frame[2],frame[1],frame[0],0x384a54,16);
+                            Quad(light[3],light[2],light[1],light[0],0xbba582,5);
+                        }
+                    }
+                }
             }
         }
         void AsianIcc(){

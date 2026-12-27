@@ -17,11 +17,13 @@ namespace ReCity
         internal float Along,Desired,Factor,Lane;
         internal Vector2 Tangent;
         internal int Serial;
+        internal Traffic.Impact Hit;
+        public bool Fallen=>Hit.Active;
     }
 
     // Directed road graph, built entirely from the same polylines used by District.
     // Each node has a linked list of outgoing edges, shared by cars and bicycles.
-    public sealed class Traffic
+    public sealed partial class Traffic
     {
         internal sealed class Node
         {
@@ -276,6 +278,7 @@ namespace ReCity
                 }
                 if(!free)continue;
                 var d=pool.Count>0?pool.Pop():new Driver();
+                d.Hit=default(Impact);
                 d.Kind=bike?4:Fleet[random.Next(Fleet.Length)];d.Serial=++serial;
                 d.Paint=d.Kind==16?20:d.Kind==15 && Unit()<.6f?0:random.Next(Unit()<.48f?8:VehicleArt.Paints.Length);
                 d.Factor=.8f+.25f*Unit();d.Lane=Unit()>.55f?-1:1;
@@ -302,6 +305,11 @@ namespace ReCity
                 if(Mathf.Abs(diff.y)>3 || diff.sqrMagnitude>Mathf.Max(900,ahead*ahead))continue;
                 float f=diff.x*t.x+diff.z*t.y;
                 float separation=Mathf.Abs(diff.x*t.y-diff.z*t.x),dot=Vector2.Dot(other.Tangent,t);
+                if(other.Fallen){
+                    if(f>0 && f<ahead && separation<(other.Kind==4?1.8f:3.5f))
+                        target=Mathf.Min(target,Mathf.Max(0,(f-(Length(d)+Length(other))*.5f-1.7f)*.7f));
+                    continue;
+                }
                 if(f>0 && f<ahead && separation<(d.Kind==4 && other.Kind==4?1:2.1f) && dot>.35f) {
                     float gap=f-(Length(d)+Length(other))*.5f-1.7f;
                     float follow=Mathf.Max(0,(gap+other.Speed*.72f)/(1.25f+.72f));
@@ -331,10 +339,15 @@ namespace ReCity
                     for(int i=0;i<5 && carCount<48;i++)if(Spawn(false,localEye))carCount++;
                     for(int i=0;i<2 && bikeCount<12;i++)if(Spawn(true,localEye))bikeCount++;
                 }
-                for(int i=0;i<Drivers.Count;i++)Decide(Drivers[i]);
+                for(int i=0;i<Drivers.Count;i++)if(!Drivers[i].Fallen)Decide(Drivers[i]);
             }
             for(int i=Drivers.Count-1;i>=0;i--) {
                 var d=Drivers[i];bool bike=d.Kind==4;
+                if(d.Fallen){
+                    if((d.Position-localEye).sqrMagnitude>(bike?625*625:1300*1300) || !AdvanceImpact(d,dt))
+                        RecycleImpact(i);
+                    continue;
+                }
                 d.Speed=Mathf.MoveTowards(d.Speed,d.Desired,dt*(d.Desired<d.Speed?5.4f:bike?1.2f:2.7f));
                 float ds=d.Speed*dt;d.Along+=ds;d.Travel+=ds;
                 while(d.Along>=d.On.Length && d.To!=null){

@@ -30,7 +30,9 @@ namespace ReCity
             return mark.Id=="JinMao" || mark.Id=="Burj" || Array.IndexOf(EuropeSet,mark)>=0 || Array.IndexOf(AsiaSet,mark)>=0
                 || Array.IndexOf(AmericasSet,mark)>=0 || Array.IndexOf(GulfSet,mark)>=0
                 || Array.IndexOf(AncientSet,mark)>=0 || Array.IndexOf(OrientSet,mark)>=0 || Array.IndexOf(PacificSet,mark)>=0
-                || Array.IndexOf(NYModernSet,mark)>=0 || Array.IndexOf(NYCultureSet,mark)>=0;
+                || Array.IndexOf(NYModernSet,mark)>=0 || Array.IndexOf(NYCultureSet,mark)>=0
+                || Array.IndexOf(BeijingAxisSet,mark)>=0 || Array.IndexOf(BeijingPalaceSet,mark)>=0
+                || Array.IndexOf(BeijingCBDSet,mark)>=0 || Array.IndexOf(BeijingNorthSet,mark)>=0;
         }
         static Landmark(){
             var sites=new System.Collections.Generic.List<Mark>(Core);
@@ -38,6 +40,8 @@ namespace ReCity
             sites.AddRange(EuropeSet);sites.AddRange(AsiaSet);sites.AddRange(AmericasSet);sites.AddRange(GulfSet);
             sites.AddRange(AncientSet);sites.AddRange(OrientSet);sites.AddRange(PacificSet);
             sites.AddRange(NYModernSet);sites.AddRange(NYCultureSet);
+            sites.AddRange(BeijingAxisSet);sites.AddRange(BeijingPalaceSet);
+            sites.AddRange(BeijingCBDSet);sites.AddRange(BeijingNorthSet);
             All=sites.ToArray();
         }
         static readonly Mark[] Core={
@@ -73,7 +77,6 @@ namespace ReCity
             new Mark("Colosseum","罗马斗兽场",41.89021,12.49223,96,48,-23),
             new Mark("Taj","泰姬陵",27.17514,78.04214,68,73),
             new Mark("BOC","香港中银大厦",22.279138,114.161554,38,367.4f,22),
-            new Mark("Gate","天安门",39.90739,116.39130,48,34.7f),
             new Mark("Basil","圣瓦西里主教座堂",55.75252,37.62310,40,47.5f,32),
             // Angles follow the pitch long axis, east through north, from the WGS84 plan.
             new Mark("BeijingNest","北京国家体育场 · 鸟巢",39.991416,116.39044,170,69,-88.3f),
@@ -116,7 +119,8 @@ namespace ReCity
             if(TradeModel(m,origin,l,far) || MidtownModel(m,origin,l,far) || HarborModel(m,origin,l,far,glass))return;
             m.Seed=(int)(l.Lat*1000);
             if(BuildEurope() || BuildAsia() || BuildAmericas() || BuildGulf() || BuildAncient() || BuildOrient() || BuildPacific()
-               || BuildNYModern() || BuildNYCulture())return;
+               || BuildNYModern() || BuildNYCulture() || BuildBeijingAxis() || BuildBeijingPalace()
+               || BuildBeijingCBD() || BuildBeijingNorth())return;
             if(l==Brooklyn){BrooklynBridge();return;}
             switch(l.Id) {
                 case "Apple": Campus();break;

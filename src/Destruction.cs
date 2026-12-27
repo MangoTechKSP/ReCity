@@ -10,7 +10,10 @@ namespace ReCity {
         sealed class Hit {
             public int Stamp;
             public Vector3 Point,Velocity;
-            public float Energy;
+            public StructureHealth Health;
+            public Area Pending;
+            public Lot Building;
+            public float NextMesh;
             public int Quality;
             public float NextHit;
         }
@@ -29,6 +32,10 @@ namespace ReCity {
                 Dust=null;
             }
         }
+        readonly List<Hit> pending=new List<Hit>();
+        public float Remaining{get;private set;}
+        public float Maximum{get;private set;}
+        public string Target{get;private set;}
         readonly List<Animation> moving=new List<Animation>();
         readonly Dictionary<string,List<Hit>> changed=new Dictionary<string,List<Hit>>();
         readonly Material city;
@@ -54,7 +61,8 @@ namespace ReCity {
         }
         void Generate(Area a,Lot l,Hit h,bool play,bool lite){
             if(a.Destroyed.Contains(l.Stamp))return;
-            var sim=new Collapse(a.G,l,h.Point,h.Velocity,h.Energy,h.Quality);
+            h.Health.Commit();
+            var sim=new Collapse(a.G,l,h.Point,h.Velocity,h.Health.Spent,h.Quality);
             if(sim.Total)a.Destroyed.Add(l.Stamp);
             var parent=a.Mark(l.Id);
             var anim=new Animation{Area=a,Stamp=l.Stamp,Sim=sim};
@@ -81,16 +89,17 @@ namespace ReCity {
             Burns.Attach(a);
             if(!changed.TryGetValue(a.G.Id,out var hits))return;
             foreach(var l in a.Housing.All)foreach(var hit in hits)
-                if(l.Stamp==hit.Stamp)Generate(a,l,hit,false,hit.Quality==0);
+                if(l.Stamp==hit.Stamp && (hit.Health.Drawn>0 || hit.Health.NeedsMesh(StructureHealth.Capacity(l))))Generate(a,l,hit,false,hit.Quality==0);
         }
         public void Detach(Area a){
             Burns.Detach(a);
+            for(int i=pending.Count-1;i>=0;i--)if(pending[i].Pending==a)Dequeue(i);
             for(int i=moving.Count-1;i>=0;i--)if(moving[i].Area==a){
                 moving[i].ClearDust();moving.RemoveAt(i);
             }
         }
         public void Reset(List<Area> areas){
-            Burns.Clear();changed.Clear();Total=0;
+            Burns.Clear();pending.Clear();changed.Clear();Total=0;Maximum=Remaining=0;Target=null;
             foreach(var a in areas){Detach(a);a.Repair();}
         }
         public void Animate(float dt,float night){
@@ -118,38 +127,63 @@ namespace ReCity {
             if(lot==null)return false;
             return Strike(area,lot,Vector3.Lerp(a,b,f),local.MultiplyVector(speed),energy,lite);
         }
-        public bool Strike(Area area,Lot lot,Vector3 point,Vector3 velocity,float energy,bool lite){
-            if(Total>=512 || area.Destroyed.Contains(lot.Stamp))return false;
-            if(!changed.TryGetValue(area.G.Id,out var list))changed[area.G.Id]=list=new List<Hit>();
-            Hit hit=null;
-            foreach(var entry in list)if(entry.Stamp==lot.Stamp){hit=entry;break;}
-            if(hit!=null){
-                if(Time.time<hit.NextHit)return false;
-                // Replace only the previously breached structure on a new strike.
-                for(int i=moving.Count-1;i>=0;i--){
-                    var old=moving[i];
-                    if(old.Area!=area || old.Stamp!=lot.Stamp)continue;
-                    old.ClearDust();
-                    moving.RemoveAt(i);
-                }
-                area.RemoveRubble(lot.Stamp);
-            }else{
-                hit=new Hit{Stamp=lot.Stamp};
-                list.Add(hit);
-                Total++;
+        void Dequeue(int i){
+            var hit=pending[i];hit.Pending=null;hit.Building=null;pending.RemoveAt(i);
+        }
+        void Rebuild(Area area,Lot lot,Hit hit,bool lite){
+            for(int i=moving.Count-1;i>=0;i--){
+                var old=moving[i];
+                if(old.Area!=area || old.Stamp!=lot.Stamp)continue;
+                old.ClearDust();moving.RemoveAt(i);
             }
-            hit.NextHit=Time.time+1.5f;
-            hit.Point=point;
-            hit.Velocity=velocity;
-            hit.Energy+=energy;
-            hit.Quality=Quality;
+            area.RemoveRubble(lot.Stamp);
+            hit.NextMesh=Time.time+.8f;
             Generate(area,lot,hit,true,lite);
+        }
+        // Accrue every hit immediately. Replacing meshes is expensive, so merge
+        // bursts and service terminal hits first, within a per-render-frame cap.
+        public void Flush(bool lite){
+            int budget=lite?1:3;
+            for(int phase=0;phase<2 && budget>0;phase++){
+                for(int i=0;i<pending.Count && budget>0;){
+                    var hit=pending[i];var area=hit.Pending;var lot=hit.Building;
+                    float hp=StructureHealth.Capacity(lot);
+                    if(hit.Health.Spent<hp && (phase==0 || Time.time<hit.NextMesh)){i++;continue;}
+                    Dequeue(i);
+                    if(area.Destroyed.Contains(lot.Stamp) || !hit.Health.NeedsMesh(hp))continue;
+                    Rebuild(area,lot,hit,lite);budget--;
+                }
+            }
+        }
+        public bool Strike(Area area,Lot lot,Vector3 point,Vector3 velocity,float energy,bool lite,bool weapon=false){
+            if(!(energy>0 && energy<float.PositiveInfinity) || area.Destroyed.Contains(lot.Stamp))return false;
+            changed.TryGetValue(area.G.Id,out var list);
+            Hit hit=null;
+            if(list!=null)foreach(var entry in list)if(entry.Stamp==lot.Stamp){hit=entry;break;}
+            if(hit==null){
+                if(Total>=512)return false;
+                if(list==null)changed[area.G.Id]=list=new List<Hit>();
+                hit=new Hit{Stamp=lot.Stamp};list.Add(hit);Total++;
+            }else if(!weapon && Time.time<hit.NextHit)return false;
+            float hp=StructureHealth.Capacity(lot);
+            if(!hit.Health.Apply(energy,hp))return false;
+            hit.Point=point;hit.Velocity=velocity;hit.Quality=Quality;
+            if(weapon){
+                Maximum=hp;Remaining=Mathf.Max(0,hp-hit.Health.Spent);Target=lot.Shell?.Name;
+                if(hit.Pending==null && hit.Health.NeedsMesh(hp)){
+                    hit.Pending=area;hit.Building=lot;pending.Add(hit);
+                }
+            }else{
+                hit.NextHit=Time.time+1.5f;
+                if(hit.Pending!=null)Dequeue(pending.IndexOf(hit));
+                Rebuild(area,lot,hit,lite);
+            }
             return true;
         }
         public void Sweep(List<Area> areas,CelestialBody earth,bool lite){
             int impacts=0,checkedCraft=0;
             var vessels=FlightGlobals.VesselsLoaded;
-            if(vessels==null || Total>=512)return;
+            if(vessels==null)return;
             for(int vi=-1;vi<vessels.Count;vi++){
                 var v=vi<0?FlightGlobals.ActiveVessel:vessels[vi];
                 if(!v || (vi>=0 && v==FlightGlobals.ActiveVessel) || v.mainBody!=earth || v.packed || !v.loaded ||

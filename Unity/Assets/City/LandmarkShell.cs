@@ -53,6 +53,37 @@ namespace ReCity {
             }
         }
         // Two-sided triangle sweep preserves archways, open trusses and courtyards.
+        // Closest point on an actual landmark triangle, not its enclosing block.
+        static Vector3 Nearest(Vector3 p,Face face){
+            Vector3 a=face.A,b=face.B,c=face.C,ab=b-a,ac=c-a;
+            float d1=Vector3.Dot(ab,p-a),d2=Vector3.Dot(ac,p-a);
+            if(d1<=0 && d2<=0)return a;
+            float d3=Vector3.Dot(ab,p-b),d4=Vector3.Dot(ac,p-b);
+            if(d3>=0 && d4<=d3)return b;
+            float vc=d1*d4-d3*d2;
+            if(vc<=0 && d1>=0 && d3<=0 && d1>d3)return a+ab*(d1/(d1-d3));
+            float d5=Vector3.Dot(ab,p-c),d6=Vector3.Dot(ac,p-c);
+            if(d6>=0 && d5<=d6)return c;
+            float vb=d5*d2-d1*d6;
+            if(vb<=0 && d2>=0 && d6<=0 && d2>d6)return a+ac*(d2/(d2-d6));
+            float va=d3*d6-d5*d4,s=d4-d3,t=d5-d6;
+            if(va<=0 && s>=0 && t>=0 && s+t>0)return b+(c-b)*(s/(s+t));
+            float sum=va+vb+vc;
+            return sum>1e-15f?a+(ab*vb+ac*vc)/sum:a;
+        }
+        public bool Closest(Vector3 origin,float range,out Vector3 contact){
+            contact=origin;float best=range*range;
+            bool found=false;
+            for(int group=0;group<boxes.Length;group++){
+                if(boxes[group].SqrDistance(origin)>=best)continue;
+                int end=Math.Min(faces.Length,(group+1)*Group);
+                for(int i=group*Group;i<end;i++){
+                    var p=Nearest(origin,faces[i]);float d=(p-origin).sqrMagnitude;
+                    if(d<best){best=d;contact=p;found=true;}
+                }
+            }
+            return found;
+        }
         public bool Sweep(Vector3 a,Vector3 b,out float fraction){
             fraction=2;
             var segment=new Bounds(a,Vector3.zero);

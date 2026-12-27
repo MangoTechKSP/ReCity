@@ -81,7 +81,7 @@ Shader "ReCity/City"
             float style=v.texcoord1.x;
             // Loft caps use style zero. Exclude glazing, lights, roads, pools
             // and vertical surfaces before reading the local weather chart.
-            if(v.normal.y>.38 && (style==0 || style==6 || style==15 || style==17 || style==19))
+            if(v.normal.y>.38 && (style==0 || style==6 || style==15 || style==17 || style==19 || style==32))
                 o.powder=half2(settledSnow(v.vertex.xyz),v.normal.y);
             o.coords=float4(v.texcoord.xy,v.texcoord1.xy);
             if(_HasDamage>.5){
@@ -129,6 +129,18 @@ Shader "ReCity/City"
             float edgeF=pow(1-saturate(abs(dot(N,V))),4);
             float3 R=mul((float3x3)unity_WorldToObject,reflect(-V,N));
             float2 env=float2(atan2(R.x,R.z)*.159155+.5,asin(clamp(R.y,-.999,.999))*.31831+.5);
+            UNITY_BRANCH if(kind==32) {
+                // ETFE cells reflect the local sky above a diffuse blue membrane.
+                // UV y starts at the seam on each of the inflated triangular faces.
+                float seam=1-smoothstep(0,.17+fwidth(p.y),p.y);
+                o.Albedo=base*(.79+.09*seam);
+                o.Smoothness=.61;
+                o.Metallic=.19;
+                o.Emission=reflected(R,env,.9)*(.235+.42*edgeF);
+                o.Emission+=night*base*float3(.15,.41,.84)*(.62+.33*seam);
+                roofSnow(i,o);
+                return;
+            }
             if(kind==28 || kind==29 || kind==30) {
                 // Jin Mao. Keep the steel brise-soleil independent of the office
                 // glass. Each horizontal louvre integrates to a stable area.
