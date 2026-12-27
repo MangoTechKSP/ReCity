@@ -18,6 +18,23 @@ namespace ReCity {
         public static void Tower(Batch b,Vector3 p,Mark item,bool far){
             new Classic(b,p,item).Build(item==Towers[0],far);
         }
+        public static void BuildPlaza(District district,Vector3 origin){
+            district.Icons.Seed=district.FarIcons.Seed=1111;
+            new Classic(district.Icons,origin,Towers[0]).Plaza(false);
+            new Classic(district.FarIcons,origin,Towers[0]).Plaza(true);
+            void annex(string name,float x,float z,float w,float d,float h,bool hotel=false){
+                var part=new District.Structure();
+                new Classic(part.Near,origin,Towers[0]).PlazaBlock(x,z,w,d,h,false,hotel);
+                new Classic(part.Far,origin,Towers[0]).PlazaBlock(x,z,w,d,h,true,hotel);
+                district.Register(part,name,origin.y);
+            }
+            annex("Vista",-22,-104,30,111,73,true);
+            annex("OldWTC4",144,-133,78,53,36);
+            annex("OldWTC4East",161,-84,44,44,36);
+            annex("OldWTC5",147,57,75,65,36);
+            annex("OldWTC5East",171,-1,27,50,36);
+            annex("OldCustoms",-28,65,90,49,28);
+        }
         Vector3[] Plan(float h,float r){
             float t=r-1.52f;
             return new[]{V(-t,h,r),V(t,h,r),V(r,h,t),V(r,h,-t),V(t,h,-r),V(-t,h,-r),V(-r,h,-t),V(-r,h,t)};
@@ -89,12 +106,6 @@ namespace ReCity {
         // approximately (+67,-104), on a separate, terrain-adjusted footing.
         void Plaza(bool far){
             Box(261,253,-6,.19f,0xbbafa1,15,53,-35);
-            PlazaBlock(-22,-104,30,111,73,far,true); // Vista / Marriott
-            PlazaBlock(144,-133,78,53,36,far);       // 4 WTC
-            PlazaBlock(161,-84,44,44,36,far);
-            PlazaBlock(147,57,75,65,36,far);         // 5 WTC
-            PlazaBlock(171,-1,27,50,36,far);
-            PlazaBlock(-28,65,90,49,28,far);         // Customs House
             const float x=77,z=-13;
             int n=far?16:48;
             // Concentric paving and a shallow pool centred on the bronze sphere.
@@ -132,7 +143,7 @@ namespace ReCity {
             float roof=north?417:415.1f;
             const int alloy=0xc1beb6,rim=0xbab8b0,slate=0x333e46;
             m.Seed=north?1111:2222;
-            if(north)Plaza(far);
+
             Box(76,76,-4,.53f,0xb6ac9e,15);
             Box(68,68,.52f,1.03f,0xd1cdc1,15);
             Loft(Plan(1,30.6f),Plan(21.7f,30.6f),0x414e57,9,false);

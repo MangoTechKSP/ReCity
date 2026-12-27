@@ -57,6 +57,7 @@ namespace ReCity
             });
         }
         static bool Managed(string id){
+            if(id.StartsWith("roof-",StringComparison.Ordinal))id=id.Substring(5);
             int split=id.IndexOf('-'),x,y;
             return split>0 && split<=5 && id.Length<=11 &&
                 int.TryParse(id.Substring(0,split),NumberStyles.None,CultureInfo.InvariantCulture,out x) &&

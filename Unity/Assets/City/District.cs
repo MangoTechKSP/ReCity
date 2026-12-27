@@ -12,7 +12,20 @@ namespace ReCity
         public readonly byte[] Mask=new byte[Pixels*Pixels];
         public readonly Grid G;
         public readonly Batch Buildings=new Batch(),Roads=new Batch(),Details=new Batch(),Icons=new Batch();
+        public readonly Batch Pads=new Batch();
+        public string SiteError;
+        public int StreamedBuildings,Lamps;
         public readonly Batch FarIcons=new Batch(),Glazing=new Batch();
+        public sealed class Structure {
+            public int LotId;
+            public readonly Batch Near=new Batch(),Far=new Batch(),Glass=new Batch();
+        }
+        public readonly List<Structure> Structures=new List<Structure>();
+        public void Register(Structure part,string name,float ground){
+            var shell=new LandmarkShell(name,part.Near,part.Far,part.Glass);
+            part.LotId=Housing.AddLandmark(shell,ground);
+            Structures.Add(part);
+        }
         public readonly List<Plant> Plants=new List<Plant>();
         public readonly Housing Housing;
         public int Inferred;
@@ -27,11 +40,16 @@ namespace ReCity
             G=g;half=g.Size*.5f;scale=Pixels/g.Size;Housing=new Housing(g.Size);
             foreach(var l in Landmark.All) {
                 if(l.ModernPlaza && g.Historic)continue;
+                var centre=g.Local(l.Lat,l.Lon);
+                var radius=Vector2.one*l.Radius;
+                if(PlacedSite.Cleared(g,centre-radius,centre+radius))continue;
                 Vector2 p=g.Local(l.Lat,l.Lon);
                 if(Mathf.Max(Math.Abs(p.x),Math.Abs(p.y))<half+(l.Id=="White"?145:l.Radius+20))localMarks.Add(l);
             }
             if(g.Historic)foreach(var t in Classic.Towers){
-                if(g.Local(t.Lat,t.Lon).magnitude<g.Size*.72f+105)localMarks.Add(t);
+                var centre=g.Local(t.Lat,t.Lon);
+                var radius=Vector2.one*t.Radius;
+                if(!PlacedSite.Cleared(g,centre-radius,centre+radius) && centre.magnitude<g.Size*.72f+105)localMarks.Add(t);
             }
         }
         public byte Zone(Vector2 p) {
@@ -83,7 +101,11 @@ namespace ReCity
                 for(int j=1;j<hits.Count;j+=2)Span(i,hits[j-1],hits[j],bits);
             }
             if(colour==0)return;
-            active.Clear();k=0;
+            Roof(edges,Buildings,roof,colour);
+        }
+        static void Roof(List<Edge> edges,Batch target,float roof,int colour){
+            var active=new List<Edge>();
+            int k=0;
             var levels=new List<float>();
             foreach(var e in edges){levels.Add(e.lo);levels.Add(e.hi);}
             levels.Sort();
@@ -95,10 +117,43 @@ namespace ReCity
                 active.Sort((u,v)=>u.X(mid).CompareTo(v.X(mid)));
                 for(int j=1;j<active.Count;j+=2) {
                     Edge l=active[j-1],r=active[j];
-                    Buildings.Face(new Vector3(l.X(b),roof,b),new Vector3(r.X(b),roof,b),
+                    target.Face(new Vector3(l.X(b),roof,b),new Vector3(r.X(b),roof,b),
                         new Vector3(r.X(a),roof,a),new Vector3(l.X(a),roof,a),colour,6);
                 }
             }
+        }
+        // Build only the selected parcel, sharing the renderer's even-odd roof triangulation.
+        // Sorting each ring by winding preserves both street faces and courtyard walls.
+        public static Batch SolidSurface(Lot lot){
+            var b=new Batch();
+            if(lot.Shell!=null){
+                foreach(var face in lot.Shell.CollisionFaces)b.Tri(face.A,face.B,face.C,face.Tint);
+                return b;
+            }
+            var edges=new List<Edge>();
+            for(int r=0;r<lot.Rings.Length;r++){
+                var ring=lot.Rings[r];
+                if(ring.Length<3)continue;
+                var prev=ring[ring.Length-1];
+                double twice=0;
+                foreach(var p in ring){
+                    twice+=(double)prev.x*p.y-(double)p.x*prev.y;
+                    prev=p;
+                }
+                bool reverse=(twice>0)==(r==0);
+                foreach(var p in ring){
+                    if(Mathf.Abs(prev.y-p.y)>.0001f)edges.Add(new Edge(prev,p));
+                    if((p-prev).sqrMagnitude>.0025f){
+                        var a=reverse?p:prev;
+                        var c=reverse?prev:p;
+                        b.Face(P(a,lot.Floor),P(c,lot.Floor),P(c,lot.Top),P(a,lot.Top),0);
+                    }
+                    prev=p;
+                }
+            }
+            edges.Sort((a,c)=>a.lo.CompareTo(c.lo));
+            Roof(edges,b,lot.Top,0);
+            return b;
         }
         static float Axis(Vector2 v,int i) => i==0?v.x:i==1?-v.x:i==2?v.y:-v.y;
         List<Vector2> Clip(List<Vector2> path) {
@@ -141,12 +196,28 @@ namespace ReCity
             Vector2 min=r[0],max=r[0];float low=float.MaxValue,high=float.MinValue;
             foreach(var p in r){min=Vector2.Min(min,p);max=Vector2.Max(max,p);float h=G.H(p);low=Math.Min(low,h);high=Math.Max(high,h);}
             var ctr=(min+max)/2;
+            if(PlacedSite.Cleared(G,min,max))return;
             if(f.FromImage && (Zone(ctr)&(Water|Block))!=0)return;
+            if(f.StreamedRoof){
+                if(r.Count!=4)return;
+                // Reject the entire proposal if any interior sample intersects an existing feature.
+                var axis=r[1]-r[0];
+                var across=r[r.Count-1]-r[0];
+                int nx=Mathf.Clamp(Mathf.CeilToInt(axis.magnitude/3),2,64);
+                int ny=Mathf.Clamp(Mathf.CeilToInt(across.magnitude/3),2,64);
+                for(int x=0;x<=nx;x++)for(int y=0;y<=ny;y++){
+                    var probe=r[0]+axis*(x/(float)nx)+across*(y/(float)ny);
+                    if((Zone(probe)&(Block|Water|Forest|Verge))!=0)return;
+                    foreach(var site in localMarks)if(site.Contains(probe-G.Local(site.Lat,site.Lon)))return;
+                }
+            }
             if(G.Historic && Classic.InPlaza(G,ctr))return;
             if(!G.Historic && G.X==4823 && G.Y==6160)
                 foreach(var site in Classic.Towers)if((ctr-G.Local(site.Lat,site.Lon)).sqrMagnitude<31*31)return;
+            bool ancientPlaza=false;
             foreach(var l in localMarks) {
                 var pos=G.Local(l.Lat,l.Lon);
+                if((l.Id=="Tikal" || l.Id=="TikalII") && (ctr-pos).sqrMagnitude<160*160)ancientPlaza=true;
                 if(l.Contains(ctr-pos) || (l!=Landmark.Brooklyn && l.Id!="Oculus" && f.H>85 && (pos-ctr).magnitude<l.Radius+12))return;
                 if(l.Id=="White" && Mathf.Abs(ctr.x-pos.x)<113 && Mathf.Abs(ctr.y-pos.y)<71)return;
             }
@@ -168,11 +239,18 @@ namespace ReCity
                 }
             } else if(f.Survey)Measured++;
             if(height<=f.Min || f.Min<0 || height<1)return;
+            if(ancientPlaza && f.FromImage)return;
             Count++;
             if(f.FromImage)Inferred++;
+            if(f.StreamedRoof)StreamedBuildings++;
             int style=height>66 && (f.Year==0 || f.Year>=1950)?3+random.Next(2):(random.Next(3)==0?2:1);
             int c=style>=3?Windows[random.Next(Windows.Length)]:Walls[random.Next(Walls.Length)];
             int roof=Roofs[random.Next(Roofs.Length)];
+            // Nearby mapped ruins are stone platforms, with no modern office glazing.
+            if(ancientPlaza){
+                if(f.Min==0)height=Mathf.Min(height,6);
+                style=0;c=0x736f62;roof=0x898573;
+            }
             float floor=f.Min>0?G.H(ctr)+f.Min:low-2.5f,top=high+height;
             int key=Housing.Add(paths,min,max,floor,top,high,area,c,roof,style);
             Buildings.Seed=Details.Seed=key;
@@ -184,14 +262,14 @@ namespace ReCity
                         int n=Math.Max(1,(int)(len/4));
                         for(int j=0;j<=n;j++)Circle(Vector2.Lerp(a,b,(float)j/n),3.4f,Block);
                         Buildings.Face(P(a,floor),P(b,floor),P(b,top),P(a,top),c,style,len,top-floor,floor-high);
-                        if(area>180 && len>4 && height>5)
+                        if(!ancientPlaza && G.Complexity>0 && area>180 && len>4 && height>5)
                             Details.Face(P(a,top),P(b,top),P(b,top+.52f),P(a,top+.52f),roof);
                     }
                     a=b;
                 }
             }
             Fill(paths,Block,top,roof);
-            if(area>320 && paths.Count==1 && height>7 && Fits(r,ctr,3))
+            if(!ancientPlaza && G.Complexity>=2 && area>320 && paths.Count==1 && height>7 && Fits(r,ctr,3))
                 new Equipment(Details,P(ctr,top)).Build();
         }
         float FromRaster(List<List<Vector2>> paths,Vector2 min,Vector2 max) {
@@ -230,7 +308,7 @@ namespace ReCity
                 a=b;
             }return inside;
         }
-        static float Width(string c) {
+        internal static float Width(string c) {
             switch(c) {
                 case "motorway":return 12;case "trunk":return 11;case "primary":return 12;
                 case "secondary":return 10;case "tertiary":return 8;case "minor":return 6.5f;
@@ -276,6 +354,7 @@ namespace ReCity
             }
         }
         public void Build(List<Feature> data) {
+            if(G.Sites!=null)data=PlacedSite.ClearRoads(G,data);
             if(G.Cover!=null)for(int i=0;i<G.Cover.Length;i++){
                 int type=G.Cover[i];
                 byte flag=type==10||type==95?Forest:type==30?Meadow:type==50?Urban:type==80?Water:(byte)0;
@@ -338,20 +417,24 @@ namespace ReCity
                     for(int x=-limit;x<=limit;x+=6)Circle(p+axis*x,17,Block);
                 }else Circle(p,l.Radius,Block);
                 if((int)Grid.TileX(l.Lon)==G.X && (int)Grid.TileY(l.Lat)==G.Y) {
-                    if(l.Id=="OldNorth" || l.Id=="OldSouth"){
-                        Classic.Tower(Icons,P(p,G.H(p)),l,false);
-                        Classic.Tower(FarIcons,P(p,G.H(p)),l,true);
+                    Vector3 anchor=P(p,l==Landmark.Brooklyn?0:G.H(p));
+                    var part=new Structure();
+                    if(l==Classic.Towers[0] || l==Classic.Towers[1]){
+                        if(l==Classic.Towers[0])Classic.BuildPlaza(this,anchor);
+                        Classic.Tower(part.Near,anchor,l,false);
+                        Classic.Tower(part.Far,anchor,l,true);
                     }else{
-                        Vector3 anchor=P(p,l==Landmark.Brooklyn?0:G.H(p));
-                        new Landmark(Icons,anchor,l,false,Glazing).Build();
-                        new Landmark(FarIcons,anchor,l,true).Build();
+                        new Landmark(part.Near,anchor,l,false,part.Glass).Build();
+                        new Landmark(part.Far,anchor,l,true).Build();
                     }
+                    Register(part,l.Id,anchor.y);
                     Special++;
                 }
             }
             if(!G.Historic)foreach(var site in Classic.Towers){
                 if((int)Grid.TileX(site.Lon)!=G.X || (int)Grid.TileY(site.Lat)!=G.Y)continue;
                 var p=G.Local(site.Lat,site.Lon);
+                if(PlacedSite.Cleared(G,p-Vector2.one*34,p+Vector2.one*34))continue;
                 var centre=P(p,G.H(p));
                 new ReflectingPool(Icons,centre,site.Angle,false);
                 new ReflectingPool(FarIcons,centre,site.Angle,true);
@@ -375,6 +458,8 @@ namespace ReCity
                     }
                 }
             }
+            if(G.Sites!=null)PlacedSite.Build(this);
+            Lamps=StreetLights.Build(this,data);
             Foliage.Scatter(this);
             Canopy=new Canopy(Plants,G.Size);
             Flow=new Traffic(G,data);

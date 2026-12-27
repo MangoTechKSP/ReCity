@@ -5,6 +5,7 @@ namespace ReCity
 {
     public struct Plant
     {
+        public bool Placed;
         public Vector3 Position;
         public float Size,Yaw;
         public int Kind;

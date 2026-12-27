@@ -5,12 +5,19 @@ using UnityEngine;
 namespace ReCity {
     // Compact broad phase in the east/north tile frame. No collider per streamed house.
     public sealed class Lot {
+        public LandmarkShell Shell;
         public int Id,Style,Wall,Roof,Stamp,Last;
         public float Base,Floor,Top,Area;
         public Vector2 Min,Max;
         public Vector2[][] Rings;
         public Vector2 Centre=>(Min+Max)*.5f;
         static float Cross(Vector2 a,Vector2 b)=>a.x*b.y-a.y*b.x;
+        public float DistanceSquared(Vector3 p){
+            float x=p.x-Mathf.Clamp(p.x,Min.x,Max.x);
+            float y=p.y-Mathf.Clamp(p.y,Floor,Top);
+            float z=p.z-Mathf.Clamp(p.z,Min.y,Max.y);
+            return x*x+y*y+z*z;
+        }
         public bool Contains(Vector2 p) {
             bool inside=false;
             foreach(var r in Rings) {
@@ -25,6 +32,7 @@ namespace ReCity {
         // Clip to the roof and foundation first. Then sweep the complete segment against
         // every facade (including inner courtyards). Fast crossings do not skip thin walls.
         public bool Sweep(Vector3 from,Vector3 to,out float t){
+            if(Shell!=null)return Shell.Sweep(from,to,out t);
             t=2;
             float bottom=Mathf.Max(Floor,Base-.25f);
             float y=to.y-from.y,lo=0,hi=1;
@@ -56,7 +64,25 @@ namespace ReCity {
         readonly float factor;
         int serial;
         public readonly List<Lot> All=new List<Lot>();
-        public Housing(float size){factor=N/size;}
+        public float Reach {get;private set;}
+        public Housing(float size){factor=N/size;Reach=size*.5f;}
+        public int AddLandmark(LandmarkShell shell,float ground){
+            var low=shell.Extent.min;
+            var high=shell.Extent.max;
+            var min=new Vector2(low.x,low.z);
+            var max=new Vector2(high.x,high.z);
+            var outline=new List<Vector2>{min,new Vector2(min.x,max.y),max,new Vector2(max.x,min.y)};
+            float area=Mathf.Max(1,(max.x-min.x)*(max.y-min.y));
+            int id=Add(new List<List<Vector2>>{outline},min,max,low.y,high.y,
+                Mathf.Min(ground,high.y-.1f),area,0x97a1ab,0x787878,3);
+            var lot=All[id-1];
+            lot.Shell=shell;
+            int stamp=131;
+            foreach(char c in shell.Name)stamp=unchecked(31*stamp+c);
+            lot.Stamp=stamp;
+            Reach=Mathf.Max(Reach,Mathf.Max(-min.x,Mathf.Max(-min.y,Mathf.Max(max.x,max.y))));
+            return id;
+        }
         int Cell(float x)=>Mathf.Clamp((int)(x*factor+N*.5f),0,N-1);
         public int Add(List<List<Vector2>> paths,Vector2 min,Vector2 max,float floor,float top,float foundation,float area,int wall,int roof,int style){
             if(All.Count>=65534)throw new InvalidOperationException("House index budget");
@@ -77,7 +103,20 @@ namespace ReCity {
             }
             return l.Id;
         }
-        public Lot First(Vector3 a,Vector3 b,HashSet<int> gone,out float fraction){
+        public void Nearby(Vector3 local,float range,bool ordinary,List<Lot> hits){
+            serial++;
+            int x1=Cell(local.x+range),z1=Cell(local.z+range);
+            for(int j=Cell(local.z-range);j<=z1;j++)for(int i=Cell(local.x-range);i<=x1;i++){
+                var list=buckets[i+j*N];
+                if(list==null)continue;
+                foreach(var lot in list){
+                    if(lot.Last==serial || (!ordinary && lot.Shell==null))continue;
+                    lot.Last=serial;
+                    if(lot.DistanceSquared(local)<=range*range)hits.Add(lot);
+                }
+            }
+        }
+        public Lot First(Vector3 a,Vector3 b,HashSet<int> gone,out float fraction,bool ordinary=true){
             fraction=2;
             float x0=Mathf.Min(a.x,b.x),x1=Mathf.Max(a.x,b.x),z0=Mathf.Min(a.z,b.z),z1=Mathf.Max(a.z,b.z);
             float y0=Mathf.Min(a.y,b.y),y1=Mathf.Max(a.y,b.y);
@@ -86,7 +125,7 @@ namespace ReCity {
             for(int j=Cell(z0);j<=endY;j++)for(int i=Cell(x0);i<=endX;i++){
                 var list=buckets[i+j*N];if(list==null)continue;
                 foreach(var lot in list){
-                    if(lot.Last==serial)continue;
+                    if(lot.Last==serial || (!ordinary && lot.Shell==null))continue;
                     lot.Last=serial;
                     if(lot.Min.x>x1 || lot.Max.x<x0 || lot.Min.y>z1 || lot.Max.y<z0 || lot.Top<y0 || lot.Floor>y1 || (gone!=null && gone.Contains(lot.Stamp)))continue;
                     if(lot.Sweep(a,b,out var t) && t<fraction){fraction=t;result=lot;}

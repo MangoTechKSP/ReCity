@@ -15,6 +15,8 @@ namespace ReCity
             public byte Flag;
         }
         public PlantRule[] Rules;
+        public PlacedSite[] Sites;
+        public bool SatelliteChecked;
         public const int N=16384, Steps=48;
         public const double R=6371010, Rad=Math.PI/180;
         public readonly int X,Y;
@@ -24,6 +26,7 @@ namespace ReCity
         public const int LidarSize=768;
         public byte[] Lidar,Cover,TreePoints,Ortho,Vision,Lanes;
         public bool Historic;
+        public int Complexity=2;
         public bool Imagery=true;
         static byte[] Layer(string path,int limit,int multiple) {
             if(!File.Exists(path))return null;
@@ -38,13 +41,16 @@ namespace ReCity
                 return data.ToArray();
             }
         }
+        public void ReadCover(string folder){
+            Cover=Layer(Path.Combine(folder,"Cover",Id+".wc"),65536,65536);
+        }
         public void ReadLidar(string folder) {
             if(Imagery){
                 Ortho=Layer(Path.Combine(folder,"Ortho",Id+".ort"),1048576,1048576);
                 Vision=Layer(Path.Combine(folder,"Vision",Id+".vision"),12000000,1);
                 Lanes=Layer(Path.Combine(folder,"Ortho",Id+".lanes"),4000000,1);
             }
-            Cover=Layer(Path.Combine(folder,"Cover",Id+".wc"),65536,65536);
+            ReadCover(folder);
             TreePoints=Layer(Path.Combine(folder,"Trees",Id+".pts"),600000,6);
             string path=Path.Combine(folder,"LiDAR",Id+".agl");
             if(!File.Exists(path))return;
@@ -101,7 +107,7 @@ namespace ReCity
         public string Layer,Class="",Sub="",Bridge="";
         public float H,Min;
         public int Type,Year,Level,Oneway;
-        public bool Survey,Hide,FromImage;
+        public bool Survey,Hide,FromImage,StreamedRoof;
         public List<List<Vector2>> Paths=new List<List<Vector2>>();
         public void Set(string key,object v) {
             switch(key) {

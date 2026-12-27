@@ -27,18 +27,20 @@ namespace ReCity
         public static readonly Mark[] All;
         public static bool UsesReducedMeshBudget(Mark mark) {
             return mark.Id=="Burj" || Array.IndexOf(EuropeSet,mark)>=0 || Array.IndexOf(AsiaSet,mark)>=0
-                || Array.IndexOf(AmericasSet,mark)>=0 || Array.IndexOf(GulfSet,mark)>=0;
+                || Array.IndexOf(AmericasSet,mark)>=0 || Array.IndexOf(GulfSet,mark)>=0
+                || Array.IndexOf(AncientSet,mark)>=0 || Array.IndexOf(OrientSet,mark)>=0 || Array.IndexOf(PacificSet,mark)>=0;
         }
         static Landmark(){
             var sites=new System.Collections.Generic.List<Mark>(Core);
             sites.AddRange(Midtown);sites.AddRange(Harbor);sites.AddRange(TradePlaza);sites.Add(Brooklyn);
             sites.AddRange(EuropeSet);sites.AddRange(AsiaSet);sites.AddRange(AmericasSet);sites.AddRange(GulfSet);
+            sites.AddRange(AncientSet);sites.AddRange(OrientSet);sites.AddRange(PacificSet);
             All=sites.ToArray();
         }
         static readonly Mark[] Core={
-            new Mark("Shanghai","上海中心大厦",31.23557,121.50127,64,632),
+            new Mark("Shanghai","上海中心大厦",31.23557,121.50127,64,632,10),
             new Mark("SWFC","上海环球金融中心",31.236578,121.503042,50,492,23),
-            new Mark("JinMao","金茂大厦",31.23725,121.50140,50,420.5f,23),
+            new Mark("JinMao","金茂大厦",31.23725,121.50140,50,420.5f),
             new Mark("Pearl","东方明珠",31.241891,121.495261,65,468),
             new Mark("Shard","碎片大厦",51.50450,-.08652,44,309.6f,12),
             new Mark("Clock","伊丽莎白塔",51.50073,-.12462,11,96,10),
@@ -109,7 +111,7 @@ namespace ReCity
         public void Build() {
             if(TradeModel(m,origin,l,far) || MidtownModel(m,origin,l,far) || HarborModel(m,origin,l,far,glass))return;
             m.Seed=(int)(l.Lat*1000);
-            if(BuildEurope() || BuildAsia() || BuildAmericas() || BuildGulf())return;
+            if(BuildEurope() || BuildAsia() || BuildAmericas() || BuildGulf() || BuildAncient() || BuildOrient() || BuildPacific())return;
             if(l==Brooklyn){BrooklynBridge();return;}
             switch(l.Id) {
                 case "Apple": Campus();break;

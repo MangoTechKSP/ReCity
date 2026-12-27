@@ -45,9 +45,10 @@ namespace ReCity {
             else if(ApplicationLauncher.Ready)AddCityButton();
         }
         void OpenCityPanel(){if(cityButton)panel=true;}
-        void CloseCityPanel(){if(cityButton)panel=false;}
+        void CloseCityPanel(){if(cityButton){panel=false;groundPick=false;}}
         void SetPanel(bool value){
             panel=value;
+            if(!panel)groundPick=false;
             if(!cityButton)return;
             // Suppress launcher callbacks when Alt+Y or Save changes the state.
             if(panel)cityButton.SetTrue(false);

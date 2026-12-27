@@ -16,8 +16,9 @@ namespace ReCity {
             languageChoice=code;
             string language=code=="auto"?KSP.Localization.Localizer.CurrentLanguage:code;
             Texts.Load(Folder,language);
-            tabs=new[]{Texts.T("城市"),Texts.T("景观"),Texts.T("离线缓存"),Texts.T("地标"),Texts.T("识图")};
+            tabs=new[]{Texts.T("城市"),Texts.T("景观"),Texts.T("离线缓存"),Texts.T("地标"),Texts.T("识图"),Texts.T("场地编辑")};
             modeNames=new[]{Texts.T("建筑避让"),Texts.T("城区接管"),Texts.T("全区接管")};
+            qualityLabels=new[]{Texts.T("简化"),Texts.T("标准"),Texts.T("最高")};
             groups=new[]{Texts.T("建筑"),Texts.T("瀑布")};
             photoNote=Texts.T("选择本地照片或游戏截图，图像不会上传。");
             results.Clear();quotaNote="";lastError="";
@@ -37,7 +38,37 @@ namespace ReCity {
         static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
         static readonly Mark[] history=Landmark.All.Where(l=>!l.ModernPlaza).Concat(Classic.Towers).ToArray();
         static readonly Mark[] waterSites=Cascades.All.Select(s=>new Mark(s.Id,s.Name,s.Lat,s.Lon,s.Width/2,s.Height)).ToArray();
-        bool classic,damage,waterfalls,imagery,recognise,reflections;
+        bool classic,damage,waterfalls,imagery,recognise,reflections,animals,streamPaused;
+        int damageQuality,complexity;
+        bool solidBuildings;
+        bool satellite;
+        string[] qualityLabels;
+        void SyncStreamingPause(){
+            if(source==null || !source.Paused || streamPaused)return;
+            online=false;
+            streamPaused=true;
+            PersistStreaming();
+            UnityEngine.Debug.LogWarning("[ReCity] City streaming paused after five consecutive failures");
+        }
+        void PersistStreaming(){
+            PlayerPrefs.SetInt(Preference+"online",online?1:0);
+            PlayerPrefs.SetInt(Preference+"streamPaused",streamPaused?1:0);
+            PlayerPrefs.Save();
+        }
+        void StreamingToggle(){
+            bool next=GUILayout.Toggle(online,Texts.T("城市串流"));
+            if(next!=online){
+                source.Online=next;
+                online=next;
+                streamPaused=false;
+                if(next)foreach(var area in areas)area.G.SatelliteChecked=false;
+                failed.Clear();
+                lastError="";
+                refresh=0;
+                PersistStreaming();
+            }
+            if(streamPaused)GUILayout.Label(Texts.T("连续五次串流失败，已暂停。勾选城市串流以恢复。"));
+        }
         long cap;
         string input,quotaNote="",filter="";
         int page,group;
@@ -49,6 +80,13 @@ namespace ReCity {
         readonly List<KeyValuePair<Mark,string>> results=new List<KeyValuePair<Mark,string>>();
         void LoadPanel(){
             Localize(PlayerPrefs.GetString(Preference+"language","auto"));
+            satellite=Read("satellite",1)==1;
+            complexity=Mathf.Clamp(Read("complexity",2),0,2);
+            solidBuildings=Read("solidBuildings",0)==1;
+            damageQuality=Mathf.Clamp(Read("damageQuality",2),0,2);
+            animals=Read("animals",1)==1;
+            streamPaused=Read("streamPaused",0)==1;
+            if(streamPaused)online=false;
             classic=Read("classic",0)==1;damage=Read("damage",1)==1;
             waterfalls=Read("falls",1)==1;recognise=Read("scene",1)==1;imagery=Read("vision",1)==1;
             reflections=Read("reflections",1)==1;
@@ -57,6 +95,11 @@ namespace ReCity {
             if(!long.TryParse(input,NumberStyles.None,Inv,out cap)){cap=8192;input="8192";}
         }
         void SavePanel(){
+            PlayerPrefs.SetInt(Preference+"solidBuildings",solidBuildings?1:0);
+            PlayerPrefs.SetInt(Preference+"complexity",complexity);
+            PlayerPrefs.SetInt(Preference+"satellite",satellite?1:0);
+            PlayerPrefs.SetInt(Preference+"damageQuality",damageQuality);
+            PlayerPrefs.SetInt(Preference+"animals",animals?1:0);
             PlayerPrefs.SetInt(Preference+"classic",classic?1:0);PlayerPrefs.SetInt(Preference+"damage",damage?1:0);
             PlayerPrefs.SetInt(Preference+"falls",waterfalls?1:0);PlayerPrefs.SetInt(Preference+"scene",recognise?1:0);
             PlayerPrefs.SetInt(Preference+"vision",imagery?1:0);PlayerPrefs.SetInt(Preference+"reflections",reflections?1:0);
@@ -105,14 +148,15 @@ namespace ReCity {
             if(GUILayout.Button((languages?"×  ":"")+Texts.Labels[Array.IndexOf(Texts.Codes,Texts.Language)]))languages=!languages;
             GUILayout.EndHorizontal();
             if(languages){LanguagePanel();GUI.DragWindow(new Rect(0,0,640,25));return;}
-            int next=GUILayout.Toolbar(page,tabs);
-            if(next!=page){page=next;scroll=Vector2.zero;}
+            int next=GUILayout.SelectionGrid(page,tabs,3,GUILayout.Height(56));
+            if(next!=page){groundPick=false;page=next;scroll=Vector2.zero;}
             scroll=GUILayout.BeginScrollView(scroll,GUILayout.ExpandHeight(true));
             if(page==0)CityPanel();
             if(page==1)NaturePanel();
             if(page==2)CachePanel();
             if(page==3)Guide();
             if(page==4)VisionPanel();
+            if(page==5)SitePanel();
             if(!string.IsNullOrEmpty(lastError))GUILayout.Label(lastError.Substring(0,Math.Min(lastError.Length,92)));
             GUILayout.EndScrollView();
             GUILayout.Label("OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors");
@@ -143,17 +187,56 @@ namespace ReCity {
             }
             if(active && buildingRange>0 && effectiveRange>0 && effectiveRange<buildingRange)
                 GUILayout.Label(Texts.T("当前纬度有效范围")+"   "+effectiveRange+" m");
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Texts.T("建筑结构复杂度"));
+            int selectedDetail=GUILayout.Toolbar(complexity,qualityLabels);
+            GUILayout.EndHorizontal();
+            if(selectedDetail!=complexity){
+                complexity=selectedDetail;
+                PlayerPrefs.SetInt(Preference+"complexity",complexity);
+                PlayerPrefs.Save();
+                Reload();
+            }
+            GUILayout.Label(Texts.T("模型细节不影响建筑加载范围。"));
+            StreamingToggle();
+            GUILayout.BeginHorizontal();
+            animals=GUILayout.Toggle(animals,Texts.T("区域动物"));
+            if(animals)GUILayout.Label(Texts.T("可见动物")+" "+wildlife.Visible+"    "+Texts.T("死亡")+" "+wildlife.Killed);
+            GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();traffic=GUILayout.Toggle(traffic,Texts.T("动态交通"));
             GUILayout.Label(Texts.T("汽车 ")+cars.Cars+Texts.T("    自行车 ")+cars.Bikes+Texts.T("    批次 ")+cars.Calls);GUILayout.EndHorizontal();
+            GUILayout.Label(Texts.T("路灯")+"  "+areas.Sum(area=>area.Lamps));
             GUILayout.BeginHorizontal();lite=GUILayout.Toggle(lite,Texts.T("性能优先"));
             GUILayout.Label(Texts.T("草木及车辆 ")+(cars.Triangles+(mode>0 && bridge.Ready && active?grove.Faces:0))+Texts.T(" 三角面"));GUILayout.EndHorizontal();
             if(lens.Installed){
-                direct=GUILayout.Toggle(direct,Texts.T("跟随 ReCam 镜头   ")+(aimed?Texts.T("目标 ")+(lens.Range/1000).ToString("0.00")+" km":Texts.T("载具周边")));
+                direct=GUILayout.Toggle(direct,Texts.T("跟随 ReCam 镜头   ")+(aimed?Texts.T("目标 ")+(lens.Range/1000).ToString("0.00")+" km":Texts.T("镜头周边")));
                 if(aimed)GUILayout.Label(lens.Millimetres.ToString("0.#")+" mm    "+lens.Lat.ToString("F5")+"    "+lens.Lon.ToString("F5")+Texts.T("    细节 ×")+view.Zoom.ToString("0.0"));
             }
-            GUILayout.BeginHorizontal();damage=GUILayout.Toggle(damage,Texts.T("普通楼受撞破坏  ·  ")+destruction.Total+Texts.T(" 栋"));
-            if(GUILayout.Button(Texts.T("修复全部"))){destruction.Reset(areas);TreeContacts.Reset(areas);}GUILayout.EndHorizontal();
-            GUILayout.Label(Texts.T("仅本次飞行保留损坏。地标受保护，载具不受反作用力。"));
+            GUILayout.BeginHorizontal();
+            bool solid=GUILayout.Toggle(solidBuildings,Texts.T("低速实体碰撞"));
+            if(solid!=solidBuildings){
+                solidBuildings=solid;
+                if(!solid)solids.Clear();
+                PlayerPrefs.SetInt(Preference+"solidBuildings",solid?1:0);
+                PlayerPrefs.Save();
+            }
+            if(solidBuildings)GUILayout.Label(solids.Paused?Texts.T("实体碰撞已自动暂停"):Texts.T("碰撞体")+"  "+solids.Count);
+            GUILayout.EndHorizontal();
+            if(solidBuildings)GUILayout.Label(Texts.T("低速时启用附近建筑的实体碰撞，高速时仅检测损毁。")+"  ≤ 50 m/s");
+            GUILayout.BeginHorizontal();damage=GUILayout.Toggle(damage,Texts.T("建筑受撞破坏")+"  ·  "+destruction.Total+Texts.T(" 栋"));
+            if(GUILayout.Button(Texts.T("修复全部"))){destruction.Reset(areas);TreeContacts.Reset(areas);wildlife.Reset();}GUILayout.EndHorizontal();
+            if(damage){
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Texts.T("损毁真实程度"));
+                int quality=GUILayout.Toolbar(damageQuality,qualityLabels);
+                if(quality!=damageQuality){
+                    damageQuality=quality;
+                    PlayerPrefs.SetInt(Preference+"damageQuality",quality);
+                    PlayerPrefs.Save();
+                }
+                GUILayout.EndHorizontal();
+                GUILayout.Label(Texts.T("所有建筑可损毁，高楼从顶部依次坍塌。"));
+            }
             bool old=GUILayout.Toggle(classic,Texts.T("纽约旧世贸双塔   ·   替换现代世贸一号楼"));
             if(old!=classic){
                 classic=old;lens.Targets=classic?history:Landmark.All;
@@ -186,8 +269,7 @@ namespace ReCity {
             quotaNote=cap==0?Texts.T("已保存，不限容量。"):Texts.T("已保存 ")+input+" MiB";
         }
         void CachePanel(){
-            bool net=GUILayout.Toggle(online,Texts.T("联网取图   ·   关闭后只用随包地图与本机缓存"));
-            if(net!=online){online=net;source.Online=online;failed.Clear();lastError="";}
+            StreamingToggle();
             GUILayout.Label(Texts.T("缓存 ")+source.CachedTiles+Texts.T(" 块    ")+(source.CachedBytes/1048576d).ToString("N1")+" MiB   /   "+(cap==0?Texts.T("不限"):cap+" MiB"));
             GUILayout.BeginHorizontal();GUILayout.Label(Texts.T("容量 MiB"),GUILayout.Width(115));input=GUILayout.TextField(input,GUILayout.MinWidth(74));
             if(GUILayout.Button(Texts.T("应用")))ApplyQuota(input);
@@ -237,7 +319,22 @@ namespace ReCity {
         void VisionPanel(){
             recognise=GUILayout.Toggle(recognise,Texts.T("按镜头画面优先加载地面   ·   ")+(recognise?scene.Status:Texts.T("关闭")));
             bool use=GUILayout.Toggle(imagery,Texts.T("从本地影像识别数据补充楼体和植被"));
-            if(use!=imagery){imagery=use;Reload();}
+            if(use!=imagery){imagery=use;source.EnableRoofs=imagery && satellite;Reload();}
+            GUI.enabled=imagery;
+            bool useSatellite=GUILayout.Toggle(satellite,Texts.T("卫星影像补楼"));
+            GUI.enabled=true;
+            if(useSatellite!=satellite){
+                satellite=useSatellite;
+                source.EnableRoofs=satellite && imagery;
+                PlayerPrefs.SetInt(Preference+"satellite",satellite?1:0);
+                PlayerPrefs.Save();
+                Reload();
+            }
+            if(satellite && imagery){
+                GUILayout.Label(Texts.T("已识别建筑")+"  "+areas.Sum(area=>area.StreamedBuildings)+
+                    (roofsJob==null?"":"    "+Texts.T("正在读取影像")));
+                if(source.ImageryService.Length>0)GUILayout.Label(Texts.T("影像来源")+"   "+source.ImageryService);
+            }
             GUILayout.Label(Texts.T("覆盖区内优先使用测绘轮廓。照片仅在本机搜索地标，确认后可预缓存周边地图。"));
             GUILayout.BeginHorizontal();GUI.enabled=photo==null;
             if(GUILayout.Button(Texts.T("选择照片或截图")))StartPhoto();

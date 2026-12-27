@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ReCity {
     // Independent local rigid fragments and a single dynamic mesh. All lengths are metres.
     // Keeps KSP floating origin and time warp out of the integrator.
-    public sealed class Collapse:Form {
+    public sealed partial class Collapse:Form {
         struct Frag {
             public Vector3 C,Velocity,Axis,Move,Pivot;
             public int First,End;
@@ -20,6 +20,15 @@ namespace ReCity {
         readonly Vector3 impact,impulse;
         readonly float force;
         readonly bool full;
+        readonly int quality;
+        public bool Progressive=>full && lot.Top-lot.Base>=55;
+        public float ReleaseDelay(float elevation){
+            float height=lot.Top-lot.Base;
+            float fraction=Mathf.Clamp01((lot.Top-elevation)/height);
+            // A compression front travels down the structure after the crown gives way.
+            float travel=Mathf.Clamp(Mathf.Sqrt(height*.28f),3f,15f);
+            return (Progressive?.72f:0f)+fraction*travel;
+        }
         public bool Total=>full;
         public Batch MeshData=>m;
         public float Age{get;private set;}
@@ -27,19 +36,41 @@ namespace ReCity {
         public int Pieces=>pieces.Count;
         float Rand()=> (float)random.NextDouble();
         static Vector2 Flat(Vector3 v)=>new Vector2(v.x,v.z);
-        public Collapse(Grid g,Lot building,Vector3 contact,Vector3 velocity,float energy,bool lite):base(new Batch(),Vector3.zero){
+        public Collapse(Grid g,Lot building,Vector3 contact,Vector3 velocity,float energy,bool lite)
+            :this(g,building,contact,velocity,energy,lite?0:2){}
+        public Collapse(Grid g,Lot building,Vector3 contact,Vector3 velocity,float energy,int realism)
+            :base(new Batch(),Vector3.zero){
+            quality=Mathf.Clamp(realism,0,2);
+            bool lite=quality==0;
             lot=building;grid=g;impact=contact;
             random=new System.Random(building.Stamp);
             float height=lot.Top-lot.Base;
             float capacity=130+Mathf.Sqrt(lot.Area)*Mathf.Sqrt(Mathf.Max(height,2))*12;
+            // Reinforced high-rises withstand local damage. Use the same
+            // threshold in every detail tier, including replay from a tile.
+            if(height>=55)capacity=Mathf.Max(11000,capacity*Mathf.Lerp(2.2f,3.1f,Mathf.InverseLerp(55,400,height)));
             force=Mathf.Clamp(Mathf.Sqrt(energy/capacity),.32f,2.3f);
             full=energy>=capacity;
             impulse=Vector3.ClampMagnitude(velocity*.09f,12)*force;
             m.Seed=lot.Id;
-            int levels=Mathf.Clamp(Mathf.RoundToInt((lot.Top-lot.Floor)/4),1,lite?5:11);
+            if(lot.Shell!=null)FractureLandmark();
+            else FractureBuilding(lite);
+            if(height>=55)BuildTowerCore();
+            int flakes=lite?14:quality==1?22:32;
+            for(int k=0;k<flakes;k++){
+                Vector3 p=contact+V(Rand()-.5f,Rand()-.5f,Rand()-.5f)*2;
+                int first=m.V.Count;float r=.06f+Rand()*.42f;
+                Box(1.7f*r,r,p.y,p.y+r*.67f,k%3==0?0x6b8b98:k%3==1?0x766e65:0xb2a99a,0,p.x,p.z,6*Rand());
+                Break(first,true);
+            }
+            vertices.AddRange(m.V);normals.AddRange(m.Normals);Moving=pieces.Count;
+        }
+        void FractureBuilding(bool lite){
+            float height=lot.Top-lot.Base;
+            int levels=Mathf.Clamp(Mathf.RoundToInt((lot.Top-lot.Floor)/4),1,lite?6:quality==1?11:24);
             float size=(lot.Top-lot.Floor)/levels;
-            int budget=lite?66:142;
-            int lined=lite?46:146;
+            int budget=lite?66:quality==1?103:height>55?248:142;
+            int lined=lite?46:quality==1?94:146;
             float length=0;
             foreach(var loop in lot.Rings){
                 var a=loop[loop.Length-1];
@@ -58,6 +89,7 @@ namespace ReCity {
                         if(!lot.Contains((a+b)*.5f+normal*skin))normal=-normal;
                         var inset=normal*skin;
                         int rows=Mathf.Clamp(Mathf.RoundToInt(d*budget/Mathf.Max(length*n,1)),1,levels);
+                        if(!full && height>=55 && loop.Length<=16)rows=Mathf.Max(rows,levels);
                         float step=(lot.Top-lot.Floor)/rows;
                         for(int i=0;i<n;i++){
                             var u=Vector2.Lerp(a,b,(float)i/n);var v=Vector2.Lerp(a,b,(float)(i+1)/n);
@@ -72,14 +104,6 @@ namespace ReCity {
             }
             // Reconstruct through the exact polygon and its holes, with irregular plate edges.
             Structure(lite);
-            int flakes=lite?14:32;
-            for(int k=0;k<flakes;k++){
-                Vector3 p=contact+V(Rand()-.5f,Rand()-.5f,Rand()-.5f)*2;
-                int first=m.V.Count;float r=.06f+Rand()*.42f;
-                Box(1.7f*r,r,p.y,p.y+r*.67f,k%3==0?0x6b8b98:k%3==1?0x766e65:0xb2a99a,0,p.x,p.z,6*Rand());
-                Break(first,true);
-            }
-            vertices.AddRange(m.V);normals.AddRange(m.Normals);Moving=pieces.Count;
         }
         // A bay is bounded by two horizontal cuts through the original
         // footprint. Every section lies between an even/odd pair of ring edges.
@@ -210,10 +234,10 @@ namespace ReCity {
             int count=Mathf.Max(1,Mathf.RoundToInt(height/pitch));
             float step=height/count;
             int nearest=Mathf.Clamp(Mathf.FloorToInt((impact.y-bottom)/step),0,count-1);
-            int layerBudget=lite?5:10;
+            int layerBudget=lite?5:quality==1?7:10;
             int start=Mathf.Clamp(nearest-layerBudget/2,0,Mathf.Max(0,count-layerBudget));
             int layers=Mathf.Min(count,layerBudget);
-            int deckLimit=lite?18:64,frameLimit=lite?14:46;
+            int deckLimit=lite?18:quality==1?34:64,frameLimit=lite?14:quality==1?24:46;
             int mark=m.V.Count;
             for(int idx=0;idx<layers;idx++){
                 // Repeat a consistent grid above and below the fracture.
@@ -233,6 +257,8 @@ namespace ReCity {
             InternalVertices=m.V.Count-mark;
         }
         void Break(int first,bool chip,int structure=0){
+            // A breach scatters the outer skin but leaves the spine standing.
+            if(structure==4 && !full)return;
             Vector3 centre=Vector3.zero;
             for(int i=first;i<m.V.Count;i++)centre+=m.V[i];
             centre/=m.V.Count-first;
@@ -268,9 +294,15 @@ namespace ReCity {
                 v*=structure==2?.46f:.27f;
                 v.y-=.39f;
             }
+            if(Progressive && !chip){
+                time=structure==4?CoreReleaseDelay(centre.y):ReleaseDelay(centre.y);
+                if(structure==1 || structure==2)time+=structure==1?.38f:.21f;
+                if(structure==4)v*=.38f;
+                v.y=Mathf.Min(v.y,-.65f);
+            }
             var centreFloor=grid.H(Flat(centre));
             pieces.Add(new Frag{C=centre,First=first,End=m.V.Count,Velocity=v,Axis=a,
-                Spin=(Rand()-.5f)*(chip?950:structure==2?128:heavy?57:230),Wait=time,Ground=centreFloor,
+                Spin=(Rand()-.5f)*(chip?950:structure==4?22:structure==2?128:heavy?57:230),Wait=time,Ground=centreFloor,
                 Bottom=chip?.04f:heavy?.18f+Rand()*.38f+Mathf.Clamp((centre.y-lot.Base)*.093f,0,4):.13f+Rand()*Mathf.Min(3,.26f*(lot.Top-lot.Base)),Pivot=centre});
         }
         public void Advance(float dt){
@@ -289,7 +321,11 @@ namespace ReCity {
                         b.Spin*=.44f;
                         if(b.Velocity.sqrMagnitude<.7f){b.Asleep=true;Moving--;}
                     }
-                    if(!b.Asleep && Age>22){b.Asleep=true;Moving--;}
+                    if(!b.Asleep && Age-b.Wait>30){
+                        b.Move.y=b.Ground+b.Bottom-b.C.y;
+                        b.Asleep=true;
+                        Moving--;
+                    }
                     pieces[i]=b;
                 }
             }
@@ -335,6 +371,15 @@ namespace ReCity {
                 puff.Face(p+V(-r,0,0),p+V(r,0,0),p+V(r,r,0),p+V(-r,r,0),
                     i%2==0?0xc3b8a5:0x938779,ground?1:full?0:2,1,1);
             }
+            var foot=Vector2.Lerp(Flat(impact),lot.Centre,full?.2f:0f);
+            var groundPoint=Batch.P(foot,grid.H(foot));
+            if(!full){
+                var moving=new bool[m.V.Count];
+                foreach(var piece in pieces)
+                    for(int j=piece.First;j<piece.End;j++)moving[j]=true;
+                groundPoint=FirePlume.Support(m,moving,impact,groundPoint);
+            }
+            FirePlume.Add(puff,impact,groundPoint,full,quality);
             return puff;
         }
     }

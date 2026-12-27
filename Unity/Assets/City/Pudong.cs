@@ -28,29 +28,30 @@ namespace ReCity
             for(int i=0;i<rim.Length;i++)Beam(rim[i],rim[(i+1)%rim.Length],r,col,style,3);
         }
 
-        // Shanghai Tower. Smooth quadratic arcs between the corners of the rounded
-        // triangular floorplate. A recessed expansion seam travels up the whole skin.
+        // The notch stays at index 1 at both LODs. The drawing defines the
+        // initial mouth 50 degrees clockwise from south, with 120 degrees of
+        // clockwise rotation between the 45 m and 605 m reference sections.
         Vector3[] PuProfile(float h,int n,float extra=0) {
-            float t=Mathf.Clamp01(h/632f), turn=-2.094395f*t;
-            float shrink=1-.68f*t+.173f*t*t;
+            float z=Mathf.Clamp(h,0,632);
+            float t=z/632;
+            // Above the last occupied reference section, the exposed crown
+            // continues vertically. Keep both sides of the return on its bearing.
+            float turn=-Mathf.Min(z,605)*(120f/560f)*Mathf.Deg2Rad;
+            float radius=54.4f*(1-.68f*t+.173f*t*t);
             var ring=new Vector3[3*n];
             for(int side=0;side<3;side++){
-                float a=turn-side*2.094395f;
-                Vector3 left=Rotate(V(-6,0,50.6f),a),peak=Rotate(V(6,0,55.8f),a),
-                    right=Rotate(V(14.5f,0,47.2f),a),end=Rotate(V(-6,0,50.6f),a-2.094395f);
-                Vector3 mid=Rotate(V(43,0,16),a);
-                for(int i=0;i<n;i++) {
-                    float u=(float)i/n;Vector3 p;
-                    if(u<.22f) {
-                        float f=u/.22f;
-                        p=Vector3.Lerp(Vector3.Lerp(left,peak,f),Vector3.Lerp(peak,right,f),f);
-                    } else {
-                        float f=(u-.22f)/.78f;
-                        p=Vector3.Lerp(Vector3.Lerp(right,mid,f),Vector3.Lerp(mid,end,f),f);
-                    }
-                    float inset=side==2 && i==1 ? 4.1f:0;
-                    p=p*shrink+p.normalized*(extra-inset*shrink);
-                    p.y=h;ring[side*n+i]=p;
+                float corner=turn-side*2.094395f;
+                for(int i=0;i<n;i++){
+                    // Sample the narrow returns explicitly before following the
+                    // broad arc to the next rounded corner on the floor plate.
+                    float angle=i<=2?(i-1)*5f:5f+110f*(i-2)/(n-2);
+                    float arc=Mathf.Sin(angle*1.5f*Mathf.Deg2Rad);
+                    float taper=.223f-.068f*t;
+                    // Rounding the absolute sine gives zero slope at each apex.
+                    float curve=(Mathf.Sqrt(arc*arc+.0225f)-.15f)/.8611874f;
+                    float r=radius*(1-taper*curve);
+                    if(side==2 && i==1)r-=5.4f*radius/54.4f;
+                    ring[side*n+i]=Polar(r+extra,h,corner+(90-angle)*Mathf.Deg2Rad);
                 }
             }
             return ring;
@@ -120,41 +121,47 @@ namespace ReCity
                     PdSkin(PuProfile(h,n,.14f),PuProfile(h+.26f,n,.14f),k==6?0x91c5de:0x8398a6,k==6?5:0);
                 }
             }
-            var high=PuProfile(632,n);
+            // The mouth looks toward Jin Mao. Looking north from the tower,
+            // the tall wing is west (left), the low one east. The plan is
+            // sampled clockwise so the high point is the END of the walk.
+            var rim605=PuProfile(605,n);
             var points=new Vector3[count+1];
             var top=new Vector3[count+1];
             var lip=new Vector3[count+1];
             for(int k=0;k<=count;k++) {
                 int i=(k+split)%count;
                 float t=k/(float)count;
-                // Carry the real twist into the sloping cut instead of flattening the top floor.
-                float y=631.78f-20.8f*t-8.1f*Mathf.Pow(Mathf.Sin(t*Mathf.PI),2);
+                float y=611.8f+19.98f*(.46f*t+.54f*t*t)-2.2f*Mathf.Sin(Mathf.PI*t);
                 points[k]=at580[i];
-                top[k]=Vector3.Lerp(at580[i],high[i],(y-580)/52);
-                Vector3 radial=V(top[k].x,0,top[k].z).normalized;
-                lip[k]=top[k]-radial*1.34f-Vector3.up*.45f;
+                var radial=V(rim605[i].x,0,rim605[i].z).normalized;
+                // Separate ends slightly so the sloping rail has a straight
+                // vertical return. Keep the notch on both sides of the split.
+                float offset=k==0?-2.2f:k==count?2.2f:0;
+                radial=Rotate(radial,offset*Mathf.Deg2Rad);
+                float radius=V(rim605[i].x,0,rim605[i].z).magnitude;
+                top[k]=radial*(radius-.018f*(y-605))+Vector3.up*y;
+                lip[k]=top[k]-radial*1.78f-Vector3.up*.47f;
             }
-            Drum(far?8:24,18.25f,17.58f,580,596,0x455964,4);
-            // Recessed octagonal service deck and the central damper housing.
-            Drum(8,15.62f,15.62f,596,598.5f,0x4f646e);
-            Drum(8,8.3f,8.3f,598.45f,602.2f,0x687d87,18);
-            Drum(8,8.65f,8.5f,602.2f,602.8f,PdSilver);
-            if(!far){
-                for(int k=0;k<8;k++) {
-                    float a=(k+.5f)*Mathf.PI/4;
-                    var unit=Polar(11.8f,0,a);
-                    Box(4.6f,4.5f,598.4f,599.6f,0x7d8584,0,unit.x,unit.z,a);
-                    Drum(10,1.92f,1.98f,599.6f,600.33f,0x3a4648,0,unit.x,unit.z);
-                    Drum(8,.42f,.36f,600.32f,600.56f,0xa3a8a9,0,unit.x,unit.z);
-                    for(int j=0;j<3;j++){
-                        var w=Polar(1.67f,0,j*Mathf.PI/3+a);
-                        Beam(unit+Vector3.up*600.39f-w,unit+Vector3.up*600.39f+w,.083f,0x949da2,0,3);
+            // Recessed service drum, perimeter truss and circular damper cover.
+            Drum(far?12:32,11.4f,10.8f,580,597,0x36444c,18);
+            Drum(far?12:32,10.8f,10.8f,597,597.53f,0x65747a);
+            Drum(8,7.5f,7.5f,597.5f,598.1f,0x586568,18);
+            Drum(16,2.22f,2.22f,598.1f,598.36f,PdSilver);
+            Drum(16,1.92f,1.92f,598.36f,598.49f,0x172b34);
+            if(!far) {
+                for(int k=0;k<24;k++) {
+                    float a=k*Mathf.PI/12;
+                    var hub=Polar(10.75f,597,a);
+                    var edge=Polar(13.2f,596,a);
+                    var next=Polar(13.2f,596,a+Mathf.PI/12);
+                    Beam(hub,edge,.15f,PdSilver,0,3);
+                    Beam(hub,next,.16f,Steel,0,3);
+                    Beam(edge,next,.15f,PdSilver,0,3);
+                    if(k%3==0){
+                        var fan=Polar(8.55f,0,a);
+                        Box(1.8f,2.3f,597.52f,598.3f,0x858788,0,fan.x,fan.z,a);
+                        Drum(8,.72f,.67f,598.3f,598.46f,0x293942,0,fan.x,fan.z);
                     }
-                }
-                for(int k=0;k<3;k++){
-                    var p=Polar(6,0,k*2.09439f);
-                    Drum(5,.15f,.062f,602.8f,605.3f,Steel,0,p.x,p.z);
-                    Drum(5,.18f,.18f,605.3f,605.59f,0xf6492c,5,p.x,p.z);
                 }
             }
             for(int k=0;k<count;k++) {
@@ -170,8 +177,8 @@ namespace ReCity
                 // pin-thin silver fins between. Radial kickers leave a real central void.
                 GlassQuad(a,b,q,p,0x86a9bc);
                 Quad(p,q,v,u,0x99acb3);
-                var footA=V(a.x,0,a.z).normalized*15.4f+down*596;
-                var footB=V(b.x,0,b.z).normalized*15.4f+down*596;
+                var footA=V(a.x,0,a.z).normalized*13.2f+down*596;
+                var footB=V(b.x,0,b.z).normalized*13.2f+down*596;
                 Quad(footB,footA,u,v,0x485f6a,18);
                 Beam(p,q,.213f,0xbedee6,5,3);
                 Beam(u,v,.164f,PdSilver,0,3);
@@ -182,20 +189,35 @@ namespace ReCity
                     Beam(a+down*16,p,.185f,PdSilver,0,3);
                 }
                 if(k%5==0)Beam(footA,p,.162f,0xbec7c9,0,3);
-                for(int j=1;j<9;j++) {
-                    float t=j/9f;
-                    var l=Vector3.Lerp(a,p,t);var r=Vector3.Lerp(b,q,t);
-                    var inset=V((a.x+b.x),0,(a.z+b.z)).normalized*.19f;
-                    l-=inset;r-=inset;
+                // All the service floors continue horizontally to the rising
+                // edge. The lower wing has fewer rows than the high wing.
+                var inset=V(a.x+b.x,0,a.z+b.z).normalized*.1f;
+                for(int j=1;580+j*3.95f<Mathf.Min(p.y,q.y)-.46f;j++){
+                    float rise=j*3.95f;
+                    var left=Vector3.Lerp(a,p,rise/(p.y-580))-inset;
+                    var right=Vector3.Lerp(b,q,rise/(q.y-580))-inset;
                     bool light=j==4 || j==8;
-                    Quad(l,r,r+down*(light?.24f:.16f),l+down*(light?.24f:.16f),
-                        light?(j==8?0x7acde1:0x78a7cc):0x9caeb8,light?5:0);
+                    var band=down*(light?.34f:.25f);
+                    Quad(left,right,right+band,left+band,light?0x9bcbe0:0xb3c3ca,light?5:0);
+                }
+                for(int r=1;r<9;r++) {
+                    var innerA=Vector3.Lerp(footA,u,r/9f);
+                    var innerB=Vector3.Lerp(footB,v,r/9f);
+                    Quad(innerB,innerA,innerA+down*.12f,innerB+down*.12f,0x7c8a93);
                 }
             }
             // Close the rise with flat returns rather than a single diagonal spike.
             Quad(top[count],top[0],lip[0],lip[count],PdSilver);
             Beam(top[count],top[0],.18f,0x9fe1e8,5,3);
-            if(!far)Beam(points[0],top[0],.29f,0xc7dce1,5,3);
+            m.Tri(World(points[0]),World(top[0]),World(top[count]),0x677a86,18);
+            m.Tri(World(points[0]),World(top[count]),World(top[0]),0x677a86,18);
+            if(!far){
+                Beam(points[0],top[count],.29f,0xc7dce1,5,3);
+                var baseLip=V(points[0].x,0,points[0].z).normalized*13.2f+Vector3.up*596;
+                m.Tri(World(baseLip),World(lip[count]),World(lip[0]),0x656d74,18);
+                m.Tri(World(baseLip),World(lip[0]),World(lip[count]),0x656d74,18);
+                Beam(baseLip,lip[count],.27f,PdSilver,0,3);
+            }
         }
 
         // SWFC: start with a 58 m square on its diagonal, shave two opposite corners
@@ -383,7 +405,19 @@ namespace ReCity
             }return v;
         }
         void JinMao() {
-            yaw=0;
+            // A continuous diamond rotated 45 degrees against the terraced
+            // square emerges between the four sets of receding corner bays.
+            // Its ridges carry the fins on the upper hotel and observation deck.
+            Drum(4,30.2f,30.2f,-3,286,0x566e80,3);
+            Drum(4,30.2f,17.4f,286,355,0x617787,3);
+            Drum(4,17.4f,12.6f,355,370,0x7a919e,3);
+            for(int side=0;side<4;side++){
+                float a=side*Mathf.PI*.5f;
+                Vector3 hip=Polar(30.4f,286,a);
+                Vector3 neck=Polar(17.6f,355,a);
+                Beam(hip,neck,.65f,PdSilver,0,4);
+                Beam(neck,Polar(12.8f,370,a),.44f,PdChampagne,5,4);
+            }
             var courses=new[]{-4f,69,112,151,185,214,240,263,282,299,313,326,337,348,356,364,371};
             for(int k=0;k<courses.Length-1;k++) {
                 float low=courses[k],high=courses[k+1];
@@ -398,7 +432,17 @@ namespace ReCity
                 for(int s=0;s<4;s++){
                     float a=-s*1.57079633f;int i=s*5;
                     Beam(floor[i],lip[i],.86f,0xc9bea4,0,4);
-                    if(!far) {
+                    if(!far){
+                        // Raised shoulders set off the black shadow line under each eave.
+                        var corner=Rotate(V(r+.96f,high+.38f,r+.96f),a);
+                        var seat=Rotate(V(r+.12f,high-4.3f,r+.12f),a);
+                        Beam(seat,corner,.42f,Steel,0,4);
+                        Beam(corner,Rotate(V(bay+.5f,high-2.8f,r+.82f),a),.31f,PdSilver,0,3);
+                        Beam(corner,Rotate(V(r+.82f,high-2.8f,bay+.5f),a),.31f,PdSilver,0,3);
+                        for(int sign=-1;sign<=1;sign+=2){
+                            var root=Rotate(V(sign*(bay+.9f),high-1.87f,r+depth+.29f),a);
+                            Beam(root,Rotate(V(sign*bay*.45f,high+.24f,r+depth+1.09f),a),.27f,Steel,0,3);
+                        }
                         for(int j=1;j<=4;j++)Beam(floor[i+j],lip[i+j],j==1||j==4?.66f:.43f,PdSilver,0,4);
                         for(int j=-1;j<=1;j+=2) {
                             float x=bay*j*.91f;
@@ -419,16 +463,30 @@ namespace ReCity
                     } else if(k%2==0)Beam(lip[i+2],lip[i+3],.58f,PdChampagne,5,3);
                 }
             }
-            Drum(8,11,8,371,381.7f,0x9ca4a1,4);
-            int spokes=far?4:12;
-            for(int i=0;i<spokes;i++) {
-                float a=i*2*Mathf.PI/spokes;
-                var p=Polar(15,360,a);var q=Polar(5,385,a);
-                Beam(p,q,.66f,Steel,5,4);
-                Beam(q,Polar(1,402,a),.34f,Steel);
-                if(!far)Beam(p,Polar(5,385,a+.53f),.25f,PdSilver,0,3);
+            // Paired open metal fins and diagonal brackets form the lantern.
+            Drum(8,10.2f,8.1f,370.8f,378.6f,0x485660,18);
+            Drum(8,8.6f,8.6f,378.6f,379.2f,PdChampagne,5);
+            Drum(8,7.4f,4.8f,379,389,0x69818c,3);
+            Drum(8,5.4f,5.4f,388.9f,390,0xe6ca8e,5);
+            for(int side=0;side<8;side++){
+                float a=side*Mathf.PI/4;
+                var foot=Polar(15.6f,363.8f,a);
+                var blade=Polar(12.6f,379,a);
+                var tip=Polar(5.35f,390.5f,a);
+                Beam(foot,blade,.65f,PdSilver,0,4);
+                Beam(blade,tip,.49f,0xe9cd91,5,4);
+                Beam(tip,Polar(2.25f,401,a),.36f,Steel,0,4);
+                if(far)continue;
+                var width=Polar(1.3f,0,a+Mathf.PI/2);
+                Quad(foot-width,foot+width,blade+width*.42f,blade-width*.42f,PdSilver,16);
+                Beam(blade,Polar(5.35f,390.5f,a+Mathf.PI/4),.25f,PdSilver,0,3);
+                Beam(foot,Polar(12.6f,379,a-Mathf.PI/4),.29f,Steel,0,3);
+                Beam(blade,Polar(12.6f,379,a+Mathf.PI/4),.19f,Steel,0,3);
+                Ball(blade.x,blade.y+.32f,blade.z,.56f,.74f,0xfedaab,5,4);
             }
-            Drum(8,4,3,382,392,0x9c9b91,5);Spire(392,420.5f,1.75f);
+            Drum(8,3.8f,2.3f,390,401,0x978974,16);
+            Drum(8,2.6f,2.6f,400,401,PdChampagne,5);
+            Spire(401,420.5f,1.58f);
             if(far)return;
             for(int s=0;s<4;s++){
                 float a=s*Mathf.PI/2;var center=Polar(38,0,a);

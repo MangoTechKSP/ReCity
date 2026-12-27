@@ -13,6 +13,17 @@ namespace ReCity
         readonly List<Color32> colours=new List<Color32>();
         readonly List<int> indices=new List<int>();
         public float Seed;
+        public void SetLamp(int vertex,byte gain){
+            var colour=colours[vertex];
+            colour.a=gain;
+            colours[vertex]=colour;
+        }
+        internal int Index(int i)=>indices[i];
+        internal int Surface(int vertex)=>(int)paramsUV[vertex].x;
+        internal int Tint(int vertex){
+            var colour=colours[vertex];
+            return colour.r<<16 | colour.g<<8 | colour.b;
+        }
         public int Triangles=>indices.Count/3;
         public static Vector3 P(Vector2 p,float y) => new Vector3(p.x,y,p.y);
         public static Color32 Colour(int c) => new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);

@@ -76,7 +76,7 @@ public static class CityBuild
             foreach(var plant in d.Plants)Require((d.Zone(new Vector2(plant.Position.x,plant.Position.z))&17)==0,"Tree in exclusion");
             foreach(var batch in new[]{d.Buildings,d.Details,d.Icons,d.Roads})
                 foreach(var v in batch.V)Require(v.sqrMagnitude<30000000,"Bad vertex "+p);
-            int tris=d.Buildings.Triangles+d.Roads.Triangles+d.Icons.Triangles+d.Details.Triangles+d.Glazing.Triangles;
+            int tris=d.Buildings.Triangles+d.Roads.Triangles+d.Icons.Triangles+d.Details.Triangles+d.Glazing.Triangles+d.Structures.Sum(t=>t.Near.Triangles+t.Glass.Triangles);
             lidar+=d.Laser;
             csv.Add(string.Join(",",g.Id,d.Count,d.Measured,d.Estimated,d.Routes,d.Special,d.Plants.Count,tris,d.Laser,points,d.Registered,d.Inferred));
             max=Math.Max(max,tris);count++;buildings+=d.Count;roads+=d.Routes;measured+=d.Measured;estimates+=d.Estimated;
@@ -90,6 +90,24 @@ public static class CityBuild
             var zone=new District(grid);zone.Build(Map.Read(Tile(grid),grid));
             int expected=Landmark.All.Count(l=>(!retro || !l.ModernPlaza) && (int)Grid.TileX(l.Lon)==grid.X && (int)Grid.TileY(l.Lat)==grid.Y)+(retro?2:0);
             Require(zone.Special==expected,"WTC visibility "+retro);
+            var historic=zone.Structures.Where(part=>zone.Housing.All[part.LotId-1].Shell.Name.StartsWith("OldN") ||
+                zone.Housing.All[part.LotId-1].Shell.Name.StartsWith("OldS")).ToArray();
+            Require(historic.Length==(retro?2:0),"Historical tower damage targets");
+            var destroyed=new HashSet<int>();
+            foreach(var tower in historic){
+                var lot=zone.Housing.All[tower.LotId-1];
+                var centre=Batch.P(lot.Centre,lot.Base+200);
+                var start=centre-Vector3.right*65;
+                Require(zone.Housing.First(start,centre, destroyed,out var fraction)==lot,
+                    "Historical tower collision missed");
+                var collapse=new Collapse(grid,lot,Vector3.Lerp(start,centre,fraction),Vector3.right*20,100000,true);
+                Require(collapse.Total && collapse.Progressive && collapse.CoreSegments>0 && collapse.Decks>0 && collapse.Pieces>0,"Historical tower collapse mesh");
+                Require(collapse.ReleaseDelay(lot.Top)<collapse.ReleaseDelay(centre.y) &&
+                    collapse.ReleaseDelay(centre.y)<collapse.ReleaseDelay(lot.Base),"High-rise release order");
+                destroyed.Add(lot.Stamp);
+                Require(zone.Housing.First(start,centre,destroyed,out _)!=lot,"Destroyed tower still hittable");
+            }
+            Require(historic.Length==destroyed.Count,"Historical towers must have distinct damage records");
             Debug.Log("ReCity WTC historical="+retro+" marks "+zone.Special);
         }
         var inventory=new List<string>{"id,name,latitude,longitude,height,near,transparent,far"};
@@ -99,6 +117,17 @@ public static class CityBuild
             new Landmark(b,Vector3.zero,l,false,pane).Build();
             new Landmark(far,Vector3.zero,l,true).Build();
             float h=b.V.Concat(pane.V).Max(v=>v.y);
+            var shell=new LandmarkShell(l.Id,b,far,pane);
+            var lots=new Housing(2500);
+            var record=lots.All;
+            int slot=lots.AddLandmark(shell,0);
+            var lot=record[slot-1];
+            var contact=shell.Extent.center;
+            var sim=new Collapse(normal,lot,contact,Vector3.right*10,1e9f,2);
+            Require(sim.MeshData.Triangles>0 && sim.Pieces>0 && sim.Total,"No fracture mesh "+l.Id);
+            sim.Advance(.1f);
+            sim.Settle();
+            Require(sim.MeshData.V.All(p=>p.sqrMagnitude<3e7f),"Invalid debris "+l.Id);
             if(Landmark.UsesReducedMeshBudget(l)) {
                 Require(far.Triangles>0 && far.Triangles<=5000 && far.Triangles<=b.Triangles+pane.Triangles,"Far mesh budget "+l.Id);
                 Require(b.Triangles+pane.Triangles<=16000,"Near mesh budget "+l.Id);
@@ -139,6 +168,10 @@ public static class CityBuild
             Vector3 offset=-Batch.P(t.Local(mark.Lat,mark.Lon),0);
             Draw(d.Buildings,mat,pivot.transform,offset);Draw(d.Icons,mat,pivot.transform,offset);
             Draw(d.Glazing,glass,pivot.transform,offset);
+            foreach(var structure in d.Structures){
+                Draw(structure.Near,mat,pivot.transform,offset);
+                Draw(structure.Glass,glass,pivot.transform,offset);
+            }
             Draw(d.Roads,mat,pivot.transform,offset);Draw(d.Details,mat,pivot.transform,offset);
             var baseObj=new GameObject("Ground",typeof(MeshFilter),typeof(MeshRenderer));
             baseObj.transform.parent=pivot.transform;baseObj.transform.position=offset;
@@ -151,7 +184,7 @@ public static class CityBuild
             for(int j=0;j<col.Length;j++)col[j]=new Color32((byte)((d.Mask[j]&1)*255),(byte)((d.Mask[j]&6)!=0?255:0),(byte)((d.Mask[j]&16)!=0?255:0),255);
             tex.SetPixels32(col);tex.Apply();
             var ground=new Material(Shader.Find("ReCity/PreviewGround"));ground.mainTexture=tex;
-            ground.SetTexture("_Grass",mat.GetTexture("_Lawn"));ground.SetTexture("_Concrete",mat.GetTexture("_Roof"));ground.SetFloat("_Sand",(id=="Khufu" || id=="Burj" || id=="Kingdom" || id=="Bahrain")?1:0);
+            ground.SetTexture("_Grass",mat.GetTexture("_Lawn"));ground.SetTexture("_Concrete",mat.GetTexture("_Roof"));ground.SetFloat("_Sand",(id=="Khufu" || id=="Burj" || id=="Kingdom" || id=="Bahrain" || id=="ElJem" || id=="Khazneh" || id=="Djenne")?1:0);
             baseObj.GetComponent<Renderer>().sharedMaterial=ground;
             var trees=new Batch();
             if((suffix=="-leaves" || suffix=="-oak" || suffix=="-shade" || suffix=="-frost") && x==g.X && y==g.Y){
@@ -269,6 +302,7 @@ public static class CityBuild
     public static void RecheckCanopy(){Build(true);}
     static void Build(bool canopyOnly) {
         Directory.CreateDirectory("Build");Directory.CreateDirectory(output);
+        ContactCheck.Run();
         LeafBaker.Run();
         string[] images=Directory.GetFiles("Assets/Materials","*.png").Select(p=>p.Replace('\\','/')).ToArray();
         foreach(var p in images){
@@ -349,6 +383,7 @@ public static class CityBuild
         Preview(mat,"Apple",new Vector3(105,13,-253),new Vector3(48,11,-229),"-glass");
         Preview(mat,"Shanghai",new Vector3(545,396,-939),new Vector3(-58,213,75));
         Preview(mat,"Eiffel",new Vector3(-472,180,-138),new Vector3(0,155,0));
+        Preview(mat,"JinMao",new Vector3(395,304,-471),new Vector3(0,209,0));
         Preview(mat,"Burj",new Vector3(721,485,-959),new Vector3(0,392,0));
         Preview(mat,"Kingdom",new Vector3(162,189,-426),new Vector3(0,145,0));
         Preview(mat,"Bahrain",new Vector3(-174,145,-336),new Vector3(0,116,0));
@@ -364,6 +399,26 @@ public static class CityBuild
         Preview(mat,"Shard",new Vector3(-250,145,420),new Vector3(0,138,0));
         Preview(mat,"ESB",new Vector3(-494,387,500),new Vector3(0,193,0));
         MotionChecks.Film(mat,leaf,sky,fleet,Path.Combine(root,".work","frames"));
+        Preview(mat,"Colosseum",new Vector3(105,106,-171),Vector3.up*13);
+        Preview(mat,"ElJem",new Vector3(111,91,-127),Vector3.up*13);
+        Preview(mat,"Djenne",new Vector3(92,19,27),Vector3.up*6);
+        Preview(mat,"Axum",new Vector3(11,14,-31),Vector3.up*11);
+        Preview(mat,"Khazneh",new Vector3(55,23,41),Vector3.up*18);
+        Preview(mat,"Stonehenge",new Vector3(34,17,23),Vector3.up*2);
+        Preview(mat,"BlueMosque",new Vector3(-110,103,174),Vector3.up*20);
+        Preview(mat,"AngkorWat",new Vector3(-283,147,-20),new Vector3(-9,20,0));
+        Preview(mat,"Borobudur",new Vector3(42,145,-116),Vector3.up*13);
+        Preview(mat,"Shwedagon",new Vector3(105,91,-152),Vector3.up*48);
+        Preview(mat,"Himeji",new Vector3(-55,52,88),new Vector3(-6,22,5));
+        Preview(mat,"Dayan",new Vector3(35,35,-88),Vector3.up*31);
+        Preview(mat,"Boudha",new Vector3(42,38,-85),Vector3.up*15);
+        Preview(mat,"MachuPicchu",new Vector3(-153,133,162),Vector3.up*9);
+        Preview(mat,"Teotihuacan",new Vector3(-268,132,158),Vector3.up*23);
+        Preview(mat,"Tikal",new Vector3(-68,37,21),Vector3.up*20);
+        Preview(mat,"TikalII",new Vector3(59,23,17),Vector3.up*17);
+        Preview(mat,"Tongariki",new Vector3(-48,12,60),Vector3.up*5);
+        Preview(mat,"Exhibition",new Vector3(-88,45,-154),Vector3.up*24);
+        Preview(mat,"Beehive",new Vector3(67,48,-101),Vector3.up*32);
         Validate();
         Require(!ShaderUtil.ShaderHasError(shader) && !ShaderUtil.ShaderHasError(leaf.shader) && !ShaderUtil.ShaderHasError(glass.shader),"Shader diagnostic");
         File.Copy("Build/recity.bundle",Path.Combine(data,"recity.bundle"),true);

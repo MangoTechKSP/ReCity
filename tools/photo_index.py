@@ -145,6 +145,25 @@ Faisaliah|Al Faisaliah Centre, Riyadh, Saudi Arabia|slender tapering pyramidal s
 Kuwait|Kuwait Towers, Kuwait City|three white needle towers bearing turquoise tiled spheres beside the gulf
 Bahrain|Bahrain World Trade Center, Manama, Bahrain|two pointed sail towers joined by three wind turbines
 Torch|Aspire Tower, the Torch Doha, Qatar|a slender hourglass lattice tower supporting a flared torch with a slant cut crown
+ElJem|Amphitheatre of El Jem, Tunisia|a huge Roman oval arena of warm sandstone with three tiers of arches in North Africa
+Djenne|Great Mosque of Djenne, Mali|a massive earthen mosque with wooden beams projecting from three mud towers
+Axum|Obelisk of Axum, Ethiopia|slender ancient grey stone stele carved with rows of false windows on a hillside
+Khazneh|Al Khazneh in Petra, Jordan|the rose red Treasury facade carved into a canyon cliff with columns and a circular upper temple
+Stonehenge|Stonehenge in Wiltshire, England|prehistoric circle of huge upright grey stones with lintels in green fields
+BlueMosque|Sultan Ahmed Mosque, Istanbul, Turkey|six slender minarets around cascading grey domes in Istanbul
+AngkorWat|Angkor Wat, Siem Reap, Cambodia|five carved lotus bud sanctuary towers over a rectangular terraced temple and galleries
+Borobudur|Borobudur temple, Java, Indonesia|square grey stone Buddhist pyramid with circular terraces of perforated bell shaped stupas
+Shwedagon|Shwedagon Pagoda, Yangon, Myanmar|a towering gilded bell shaped stupa with a pointed golden spire
+Himeji|Himeji Castle, Japan|white Japanese castle with multiple black tiled sweeping roofs on a stone rampart
+Dayan|Giant Wild Goose Pagoda, Xi'an, China|seven storey square tapering brick Buddhist pagoda with arched openings
+Boudha|Boudhanath stupa in Kathmandu, Nepal|a round white Buddhist dome with Buddha eyes on a square golden spire and prayer flags
+MachuPicchu|Machu Picchu, Peru|stepped Incan terraces and stone walls on a green mountain ridge in the Andes
+Teotihuacan|Pyramid of the Sun, Teotihuacan, Mexico|massive wide Mesoamerican stepped pyramid with long central stone staircase
+TikalII|Temple of the Masks at Tikal, Guatemala|three broad stepped tiers and a dark comb above a pale sanctuary in the Great Plaza
+Tikal|Temple I at Tikal, Guatemala|steep jungle Mayan pyramid with a tall stone temple roof comb and central steps
+Tongariki|Ahu Tongariki, Rapa Nui, Chile|a row of fifteen tall dark moai stone statues on a low coastal platform
+Exhibition|Royal Exhibition Building in Melbourne, Australia|cream exhibition palace with a prominent dark dome and arched entrances in a park
+Beehive|Beehive parliament building in Wellington, New Zealand|a round inverted conical office building with horizontal layers at Parliament
 CapitalGate|Capital Gate, Abu Dhabi, UAE|a curving leaning blue glazed tower wrapped in diagonal steel grid"""
 NEGATIVE="""a cat or dog
 a photo of a person
@@ -168,7 +187,7 @@ def parse():
     items=[line.split('|') for line in TEXT.splitlines()]
     names=[i[0] for i in items]
     wanted={'WTCClassic','BrooklynBridge'}
-    for path,cls in [('Landmarks','Mark'),('NYMidtown','Mark'),('NYHarbor','Mark'),('TradePlaza','Mark'),('EuropeSet','Mark'),('AsiaSet','Mark'),('AmericasSet','Mark'),('GulfSet','Mark'),('Cascades','FallSite')]:
+    for path,cls in [('Landmarks','Mark'),('NYMidtown','Mark'),('NYHarbor','Mark'),('TradePlaza','Mark'),('EuropeSet','Mark'),('AsiaSet','Mark'),('AmericasSet','Mark'),('GulfSet','Mark'),('AncientSet','Mark'),('OrientSet','Mark'),('PacificSet','Mark'),('Cascades','FallSite')]:
         f=ROOT/'Unity'/'Assets'/'City'/(path+'.cs')
         wanted.update(re.findall(r'new '+cls+r'\("([^"]+)"',f.read_text(encoding='utf-8-sig')))
     assert len(set(names))==len(names) and set(names)==wanted,(wanted-set(names),set(names)-wanted)

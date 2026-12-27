@@ -153,25 +153,85 @@ namespace ReCity
             Drum(28,13,13,33,44,White);Ball(0,49,0,15,14,White,0,18);Drum(20,7,.2f,61,68,White);Spire(68,73,1);
         }
         void Arena() {
-            Drum(64,88,88,-5,3,0xa79475,0,0,0,.82f);
-            for(int j=0;j<80;j++) {
-                float a=j*Mathf.PI/40,b=(j+1)*Mathf.PI/40;
-                int floors=j<39?4:2;
-                for(int i=0;i<floors;i++) {
-                    float y=i*12;
-                    Vector3 p=Polar(92,y,a),q=Polar(92,y,b);p.z*=.83f;q.z*=.83f;
-                    Beam(p,p+Vector3.up*12,1.65f,0xb99a72,0,6);
-                    Quad(q+Vector3.up*8,p+Vector3.up*8,p+Vector3.up*12,q+Vector3.up*12,0xc6aa84);
-                    var u=V(p.x*.93f,y,p.z*.93f);var v=V(q.x*.93f,y,q.z*.93f);
-                    Quad(u,v,v+Vector3.up*12,u+Vector3.up*12,0x79624a);
-                    Quad(p+Vector3.up*12,u+Vector3.up*12,v+Vector3.up*12,q+Vector3.up*12,0xb69e7d);
+            // Long axis east-southeast. Only the north arc retains the outer envelope.
+            const int stone=0xc5ad91,brick=0x997963,shade=0x665143,edge=0xd6c4ac;
+            Vector3 E(float j,float r,float h){
+                float a=j*Mathf.PI/40;
+                return V(r*Mathf.Cos(a),h,(r-16.25f)*Mathf.Sin(a));
+            }
+            void Rim(int j,float r,float from,float to,float rise,int tint){
+                Quad(E(j,r,from),E(j,r,rise),E(j+1,r,rise),E(j+1,r,from),tint);
+                Quad(E(j,r,rise),E(j,r-to,rise),E(j+1,r-to,rise),E(j+1,r,rise),edge);
+            }
+            Drum(far?40:80,94.5f,94.5f,-5,.19f,0xb3a08c,0,0,0,.827f);
+            Drum(far?28:56,43.5f,43.5f,.18f,.5f,0x675041,0,0,0,.63f);
+            for(int j=0;j<80;j++){
+                bool tall=j>=5 && j<44;
+                float r=tall?94.5f:81;
+                for(int tier=0;tier<(tall?3:2);tier++){
+                    float h=tier*11.5f;
+                    int tint=(j+3*tier)%7==1?0xb9a187:stone;
+                    Vector3 Bay(float f,float y,float back=0)=>E(j+f,r-back,h+y);
+                    // Recessed gallery and transverse piers, arch intrados left open.
+                    if(!far){
+                        Quad(Bay(0,0,5),Bay(0,10,5),Bay(1,10,5),Bay(1,0,5),shade);
+                        Quad(Bay(.2f,0,5),Bay(.2f,8,5),Bay(.2f,8),Bay(.2f,0),brick);
+                        Quad(Bay(.8f,0),Bay(.8f,8),Bay(.8f,8,5),Bay(.8f,0,5),shade);
+                    }
+                    Quad(Bay(0,0),Bay(0,11.5f),Bay(.2f,11.5f),Bay(.2f,0),tint);
+                    Quad(Bay(.8f,0),Bay(.8f,11.5f),Bay(1,11.5f),Bay(1,0),tint);
+                    int n=far?2:5;
+                    for(int arc=0;arc<n;arc++){
+                        float a=Mathf.PI*arc/n,b=Mathf.PI*(arc+1)/n;
+                        float u=.5f-.3f*Mathf.Cos(a),v=.5f-.3f*Mathf.Cos(b);
+                        float y=6.25f+2.45f*Mathf.Sin(a),z=6.25f+2.45f*Mathf.Sin(b);
+                        Quad(Bay(u,y),Bay(u,11.5f),Bay(v,11.5f),Bay(v,z),tint);
+                        if(!far)Quad(Bay(u,y),Bay(v,z),Bay(v,z,4.96f),Bay(u,y,4.96f),shade);
+                    }
+                    if(!far)Rim(j,r+.42f,h+10.83f,4.8f,h+11.55f,edge);
+                }
+                if(tall){
+                    float h=47.45f+.55f*Mathf.Cos(j*5);
+                    Rim(j,r,34.5f,4,h,stone);
+                    Quad(E(j,r-4,34),E(j+1,r-4,34),E(j+1,r-4,h),E(j,r-4,h),brick);
+                    if(!far){
+                        // Back of the surviving arc, including the open upper galleries.
+                        for(int level=0;level<3;level++){
+                            float y=level*11.5f;
+                            Quad(E(j,r-5.12f,y),E(j+.21f,r-5.12f,y),E(j+.21f,r-5.12f,y+11.5f),E(j,r-5.12f,y+11.5f),brick);
+                            Quad(E(j,r-5.12f,y+8.72f),E(j+1,r-5.12f,y+8.72f),E(j+1,r-5.12f,y+11.5f),E(j,r-5.12f,y+11.5f),stone);
+                        }
+                        if((j&1)==0)Quad(E(j+.31f,r-4.1f,38),E(j+.69f,r-4.1f,38),E(j+.69f,r-4.1f,41),E(j+.31f,r-4.1f,41),shade);
+                    }
+                    if(!far && j%2==0)Quad(E(j+.31f,r+.075f,38),E(j+.31f,r+.075f,41),E(j+.69f,r+.075f,41),E(j+.69f,r+.075f,38),shade);
+                }
+                // Broken concentric walls, radial foundations and fragments of seating.
+                for(int t=0;t<3;t++){
+                    float outer=55+t*11;
+                    float y=11+6*t+.7f*Mathf.Sin(j*1.35f+t);
+                    Quad(E(j,outer,1),E(j+1,outer,1),E(j+1,outer,y),E(j,outer,y),brick);
+                    Quad(E(j,outer,y),E(j,outer+2,y),E(j+1,outer+2,y),E(j+1,outer,y),stone);
+                    if(far)continue;
+                    if((j+4*t)%23<7){
+                        Quad(E(j,outer-9,y-6),E(j+1,outer-9,y-6),E(j+1,outer,y),E(j,outer,y),0xb29c86);
+                    }else{
+                        var a=E(j,outer-9,y-6);var b=E(j,outer,y);
+                        Beam(a,b,.85f,brick,0,4);
+                        Quad(E(j,outer-9,0),E(j,outer,0),b,a,shade);
+                    }
                 }
             }
-            for(int i=0;i<16;i++)DrumRim(39+i*2.8f,3+i*1.55f);
-        }
-        void DrumRim(float r,float h) {
-            var a=Ring(64,r,h,0,.76f);var b=Ring(64,r+3,h+1.6f,0,.76f);
-            for(int j=0;j<64;j++){int k=(j+1)%64;Quad(a[k],a[j],b[j],b[k],0xba9e7d);}
+            for(int i=-5;i<=5;i++){
+                float z=i*4.3f;
+                float span=41*Mathf.Sqrt(1-z*z/730);
+                Box(span*2,1.15f,.25f,4.4f+.42f*Mathf.Sin(i*7),brick,0,0,z);
+                if(!far)for(int k=0;k<6;k++)Box(.8f,3.4f,.3f,4.1f,stone,0,span*(k-3)/3.6f,z+2);
+            }
+            // Partial timber reconstruction above the eastern end of the hypogeum.
+            for(int i=-13;i<13;i++){
+                float a=i*Mathf.PI/40,b=(i+1)*Mathf.PI/40;
+                Quad(V(22,5,27*Mathf.Sin(a)),V(22,5,27*Mathf.Sin(b)),E(i+1,43.5f,5),E(i,43.5f,5),0xd8bf9f);
+            }
         }
         void Shells() {
             Box(105,165,-6,12,0xba9e7c);

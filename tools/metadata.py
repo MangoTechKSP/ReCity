@@ -6,6 +6,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from hashlib import sha256
 import argparse
+import csv
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -33,8 +34,15 @@ with ZipFile(pkg) as z:
                  'GameData/ReCity/PluginData/recity.bundle','ReCityPhoto/ReCityPhoto.exe',
                  'ReCityPhoto/Models/sites.npz','ReCityPhoto/Models/vision.onnx']:
         assert z.getinfo(path).file_size>0
-    for ext in ('.rcz','.wc'):
-        assert sum(n.endswith(ext) for n in names)==657
+    def tiles(ext):
+        return {Path(n).stem for n in names if n.endswith(ext)}
+    assert len(tiles('.rcz'))==723 and tiles('.rcz')==tiles('.wc')
+    payload='GameData/ReCity/PluginData/'
+    marks=list(csv.DictReader(z.read(payload+'landmarks.csv').decode('utf-8-sig').splitlines()))
+    translated={line.split('\t')[0] for line in z.read(payload+'Names.tsv').decode('utf-8-sig').splitlines()}
+    assert len(marks)==len({row['id'] for row in marks})==142
+    assert all(row['id'] in translated for row in marks)
+    assert {'Sol-Configs','ReAtmo'} <= {entry['name'] for entry in meta['depends']}
     print(len(names),'files checked')
 digest=sha256(pkg.read_bytes()).hexdigest()
 meta.update(spec_version='v1.34',version=version,download_size=pkg.stat().st_size,

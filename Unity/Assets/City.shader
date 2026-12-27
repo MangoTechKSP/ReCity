@@ -210,7 +210,7 @@ Shader "ReCity/City"
                 float grain=ATLAS(_Roof,float2(p.x*.23,p.y*.025)).r;
                 o.Albedo=lerp(base*(.6+grain*.82),float3(.51,.49,.44),edge*.6);
                 if(seed>0)o.Albedo=lerp(o.Albedo,float3(.85,.83,.72),clear*max(stripe,dash));
-                o.Emission=night*float3(1,.58,.24)*edge*(.06+.45*step(.965,frac(p.y/32)));
+                o.Emission=night*half3(1,.73,.43)*i.tint.a*(.08+.65*o.Albedo)*(.48+.52*saturate(4*p.x*(1-p.x)));
             } else if(kind==8) {
                 float2 block=p/float2(1.6,.74);
                 block.x+=floor(block.y)*.5;

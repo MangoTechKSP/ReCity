@@ -5,6 +5,7 @@ namespace ReCity {
     // Static local transforms and cluster bounds are built once on the tile worker.
     public sealed class Canopy {
         public struct Tree {
+            public bool Placed;
             public Matrix4x4 Local;
             public Vector3 Centre;
             public int Type;
@@ -31,7 +32,7 @@ namespace ReCity {
                 }
                 g.Bounds.Encapsulate(p.Position);
                 g.Items.Add(new Tree{
-                    Local=Matrix4x4.TRS(p.Position,Quaternion.AngleAxis(p.Yaw,Vector3.up),Vector3.one*p.Size),
+                    Placed=p.Placed, Local=Matrix4x4.TRS(p.Position,Quaternion.AngleAxis(p.Yaw,Vector3.up),Vector3.one*p.Size),
                     Centre=p.Position+Vector3.up*(6*p.Size),Type=p.Kind,Range=1150f+1.33f*p.Yaw
                 });
             }

@@ -11,61 +11,70 @@ namespace ReCity {
             public int Stamp;
             public Vector3 Point,Velocity;
             public float Energy;
-            public bool Lite;
+            public int Quality;
+            public float NextHit;
         }
         sealed class Animation {
             public Area Area;
+            public int Stamp;
             public Collapse Sim;
             public Mesh Moving,Smoke;
             public GameObject Shape,Puffs;
             public Material Dust;
             public void ClearDust(){
-                if(Puffs)Object.Destroy(Puffs);if(Smoke)Object.Destroy(Smoke);if(Dust)Object.Destroy(Dust);
+                if(Puffs)Object.Destroy(Puffs);
+                if(Smoke){Area.Fragments.Remove(Smoke);Object.Destroy(Smoke);}
+                if(Dust)Object.Destroy(Dust);
+                Dust=null;
             }
         }
         readonly List<Animation> moving=new List<Animation>();
         readonly Dictionary<string,List<Hit>> changed=new Dictionary<string,List<Hit>>();
         readonly Material city;
         readonly Shader dust;
+        readonly FireWeather fireWeather=new FireWeather();
+        public int Quality {get;set;}=2;
+        public bool Ordinary {get;set;}=true;
         public int Total{get;private set;}
         public int Active=>moving.Count;
         public Destruction(Shader shader,Material shared){
             dust=shader;city=new Material(shared){hideFlags=HideFlags.HideAndDontSave};
             city.SetFloat("_Night",0);
         }
-        static GameObject Shape(Area a,string name,Mesh mesh,Material mat){
+        static GameObject Shape(Area a,GameObject parent,string name,Mesh mesh,Material mat){
             var o=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer)){layer=15};
-            o.transform.SetParent(a.Ruins.transform,false);
+            o.transform.SetParent(parent.transform,false);
             o.GetComponent<MeshFilter>().sharedMesh=mesh;
             var r=o.GetComponent<MeshRenderer>();r.sharedMaterial=mat;
             r.lightProbeUsage=LightProbeUsage.Off;r.reflectionProbeUsage=ReflectionProbeUsage.Off;
             a.Fragments.Add(mesh);return o;
         }
         void Generate(Area a,Lot l,Hit h,bool play,bool lite){
-            if(!a.Destroyed.Add(l.Stamp))return;
-            a.Mark(l.Id);
-            var sim=new Collapse(a.G,l,h.Point,h.Velocity,h.Energy,lite);
-            var anim=new Animation{Area=a,Sim=sim};
+            if(a.Destroyed.Contains(l.Stamp))return;
+            var sim=new Collapse(a.G,l,h.Point,h.Velocity,h.Energy,h.Quality);
+            if(sim.Total)a.Destroyed.Add(l.Stamp);
+            var parent=a.Mark(l.Id);
+            var anim=new Animation{Area=a,Stamp=l.Stamp,Sim=sim};
             if(!play || moving.Count>=(lite?3:7)){
                 // Revisited tiles only need the resting pose.
                 sim.Settle();
-                Shape(a,"Remains",sim.MeshData.Upload("Remains"),city);
+                a.Rubble[l.Stamp]=Shape(a,parent,"Remains",sim.MeshData.Upload("Remains"),city);
                 return;
             }
             anim.Moving=sim.MeshData.Upload("Fracture",true);
-            anim.Shape=Shape(a,"Structure",anim.Moving,city);
+            anim.Shape=a.Rubble[l.Stamp]=Shape(a,parent,"Structure",anim.Moving,city);
             anim.Smoke=sim.Dust().Upload("Dust");
-            var bounds=anim.Smoke.bounds;bounds.Expand(145);anim.Smoke.bounds=bounds;
+            var bounds=anim.Smoke.bounds;bounds.Expand(260);anim.Smoke.bounds=bounds;
             anim.Dust=new Material(dust){hideFlags=HideFlags.HideAndDontSave};
             anim.Dust.SetFloat("_Delay",Mathf.Clamp(Mathf.Sqrt(Mathf.Max(0,h.Point.y-l.Base)*.2f),.25f,4));
-            anim.Puffs=Shape(a,"Dust",anim.Smoke,anim.Dust);
+            anim.Puffs=Shape(a,parent,"Dust",anim.Smoke,anim.Dust);
             anim.Puffs.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
             moving.Add(anim);
         }
         public void Attach(Area a){
             if(!changed.TryGetValue(a.G.Id,out var hits))return;
             foreach(var l in a.Housing.All)foreach(var hit in hits)
-                if(l.Stamp==hit.Stamp)Generate(a,l,hit,false,hit.Lite);
+                if(l.Stamp==hit.Stamp)Generate(a,l,hit,false,hit.Quality==0);
         }
         public void Detach(Area a){
             for(int i=moving.Count-1;i>=0;i--)if(moving[i].Area==a){
@@ -85,22 +94,47 @@ namespace ReCity {
                 if(a.Dust){
                     float time=a.Dust.GetFloat("_Age")+dt;
                     a.Dust.SetFloat("_Age",time);a.Dust.SetFloat("_Night",night);
-                    if(time>11)a.ClearDust();
+                    fireWeather.Apply(a.Dust,a.Area.Root.transform);
+                    if(time>FirePlume.Duration)a.ClearDust();
                 }
                 if(sim.Moving==0 && !a.Dust){a.Moving.UploadMeshData(true);moving.RemoveAt(i);}
             }
         }
         bool Probe(Area area,Matrix4x4 local,Vector3 centre,Vector3 delta,Vector3 speed,float energy,bool lite){
             var a=local.MultiplyPoint3x4(centre);
-            float edge=area.G.Size*.5f+delta.magnitude;
+            float edge=area.Housing.Reach+delta.magnitude;
             if(Mathf.Abs(a.x)>edge || Mathf.Abs(a.z)>edge)return false;
             var b=a+local.MultiplyVector(delta);
-            var lot=area.Housing.First(a,b,area.Destroyed,out float f);
+            var lot=area.Housing.First(a,b,area.Destroyed,out float f,Ordinary);
             if(lot==null)return false;
-            var hit=new Hit{Stamp=lot.Stamp,Point=Vector3.Lerp(a,b,f),Velocity=local.MultiplyVector(speed),Energy=energy,Lite=lite};
+            return Strike(area,lot,Vector3.Lerp(a,b,f),local.MultiplyVector(speed),energy,lite);
+        }
+        public bool Strike(Area area,Lot lot,Vector3 point,Vector3 velocity,float energy,bool lite){
+            if(Total>=512 || area.Destroyed.Contains(lot.Stamp))return false;
             if(!changed.TryGetValue(area.G.Id,out var list))changed[area.G.Id]=list=new List<Hit>();
+            Hit hit=null;
+            foreach(var entry in list)if(entry.Stamp==lot.Stamp){hit=entry;break;}
+            if(hit!=null){
+                if(Time.time<hit.NextHit)return false;
+                // Replace only the previously breached structure on a new strike.
+                for(int i=moving.Count-1;i>=0;i--){
+                    var old=moving[i];
+                    if(old.Area!=area || old.Stamp!=lot.Stamp)continue;
+                    old.ClearDust();
+                    moving.RemoveAt(i);
+                }
+                area.RemoveRubble(lot.Stamp);
+            }else{
+                hit=new Hit{Stamp=lot.Stamp};
+                list.Add(hit);
+                Total++;
+            }
+            hit.NextHit=Time.time+1.5f;
+            hit.Point=point;
+            hit.Velocity=velocity;
+            hit.Energy+=energy;
+            hit.Quality=Quality;
             Generate(area,lot,hit,true,lite);
-            list.Add(hit);Total++;
             return true;
         }
         public void Sweep(List<Area> areas,CelestialBody earth,bool lite){
@@ -121,7 +155,7 @@ namespace ReCity {
                     if(area.Housing.All.Count==0)continue;
                     var local=area.Root.transform.worldToLocalMatrix;
                     var p=local.MultiplyPoint3x4(centre);
-                    float edge=area.G.Size*.5f+span.magnitude+100;
+                    float edge=area.Housing.Reach+span.magnitude+100;
                     if(Mathf.Max(Mathf.Abs(p.x),Mathf.Abs(p.z))>edge)continue;
                     bool found=Probe(area,local,centre-span*.3f,span*1.4f,speed,energy,lite);
                     // Probe separate part centres so a wing or detached component can initiate a strike.

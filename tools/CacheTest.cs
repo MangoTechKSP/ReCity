@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using Vector2=UnityEngine.Vector2;
 using System.Text;
 using System.Linq;
 using System.Threading;
@@ -64,6 +66,7 @@ internal static class CacheTest
             Check(s.Read(new Grid(41,40),true).Count>0,"atlas");
             Check(s.Read(new Grid(40,40),true)==null && !s.Prefetch(0,0,1),"offline gate");
             s.Online=true;
+            Check(s.Read(new Grid(39,40){Sites=new[]{new PlacedSite()}},false)?.Count==0 && calls==0 && endpoints==0,"offline site in an unmapped tile");
             Check(s.Read(new Grid(40,40),false)==null && calls==0 && endpoints==0,"offline request");
             Parallel.For(0,8,i=>Check(s.Read(new Grid(40,40),true).Count>0,"shared tile"));
             Check(calls==1 && endpoints==1 && s.CachedTiles==1 && s.CachedBytes==tile.Length,"deduplication");
@@ -115,13 +118,80 @@ internal static class CacheTest
         using(var s=new Source(Path.Combine(root,"unavailable"),(url,token)=>{throw new System.Net.WebException("test unavailable");})){
             Check(s.Prefetch(10,20,2),"offline prefetch error");
             Await(()=>!s.Prefetching,"failure complete");
-            Check(s.PrefetchStatus.Contains("unavailable") && s.PrefetchStatus.Contains("0/25"),"failure reported");
+            Check(s.Paused && !s.Online && s.PrefetchStatus.Contains("0/25"),"failure reported");
         }
         Console.WriteLine("Switching offline aborts in-flight requests and reports prefetch transport failure");
     }
+    static void ConsecutiveFailures(){
+        bool fail=true;
+        int downloads=0;
+        using(var s=new Source(Path.Combine(root,"pause"),(url,token)=>{
+            if(url.EndsWith("planet"))return Mock(url,token);
+            downloads++;
+            if(fail)throw new System.Net.WebException("test");
+            return tile;
+        })){
+            Action attempt=()=>{
+                try{s.Read(new Grid(101,101),true);}
+                catch(System.Net.WebException){}
+            };
+            Check(s.Online,"default streaming");
+            for(int i=0;i<4;i++)attempt();
+            Check(s.Failures==4 && s.Online,"four network failures");
+            fail=false;
+            s.Read(new Grid(102,101),true);
+            Check(s.Failures==0,"successful download resets streak");
+            fail=true;
+            for(int i=0;i<5;i++){
+                attempt();
+                Check(s.Read(new Grid(102,101),true)!=null,"cache during outage");
+            }
+            int count=downloads;
+            attempt();
+            Check(s.Paused && !s.Online && s.Failures==5 && downloads==count,"latched pause");
+            s.Online=true;
+            fail=false;
+            attempt();
+            Check(s.Online && !s.Paused && s.Failures==0 && downloads==count+1,"manual restart");
+        }
+        Console.WriteLine("Streaming default, five failures, cached access, reset and manual restart passed");
+    }
+    static void Imagery(){
+        string dir=Path.Combine(root,"imagery");
+        var grid=new Grid(4824,6157);
+        var roof=new Feature{Layer="building",FromImage=true,Type=3};
+        roof.Paths.Add(new List<Vector2>{new Vector2(-8,-8),new Vector2(-8,8),new Vector2(8,8),new Vector2(8,-8)});
+        var data=OrthoCodec.Pack(new List<Feature>{roof});
+        Check(OrthoCodec.Unpack(data).Single().Paths[0].Count==4,"roof round trip");
+        var cache=new TileCache(Path.Combine(dir,"Cache"));
+        Check(cache.Store(grid.Id,tile) && cache.Store("roof-"+grid.Id,data),"store mixed tiles");
+        int requests=0;
+        using(var source=new Source(dir,(url,token)=>{requests++;throw new System.Net.WebException("test");}){
+            Online=false,EnableRoofs=true
+        }){
+            var features=source.Read(grid,true);
+            Check(grid.SatelliteChecked && features.Last().StreamedRoof && requests==0,"offline image layer");
+            Check(source.CachedBytes==data.Length+tile.Length,"shared roof and vector quota");
+            var off=source.Read(new Grid(4824,6157){Imagery=false},true);
+            Check(off.Count+1==features.Count && !off.Any(f=>f.StreamedRoof),"image disabled");
+            source.Online=true;
+            for(int i=0;i<6;i++){
+                try{source.DownloadRoofs(new Grid(4825,6157));}
+                catch(System.Net.WebException){}
+            }
+            Check(source.Paused && requests==5,"satellite requests share stream pause");
+        }
+        data[9]^=1;
+        try{OrthoCodec.Unpack(data);throw new Exception("accepted damaged roofs");}catch(InvalidDataException){}
+        var empty=RoofDetector.DetectSatellite(grid,new byte[512*512*3],512);
+        Check(empty.Count==0,"blank satellite tile");
+        Check(Source.ImageUrl(grid,out var service).StartsWith("https://") && service=="USGS","US service");
+        Check(Source.ImageUrl(new Grid(13721,6694),out service).Contains("terrascope"),"China service");
+        Console.WriteLine("Roof cache, shared quota, offline restart, imagery switch, pause, providers and integrity passed");
+    }
     static void Main(string[] args){
         root=args[0];fixture=args[1];tile=File.ReadAllBytes(fixture);
-        try{Budget();Offline();Areas();Cancel();Console.WriteLine("CACHE TESTS PASSED");}
+        try{Budget();Offline();Areas();Cancel();ConsecutiveFailures();Imagery();Console.WriteLine("CACHE TESTS PASSED");}
         finally{
             var parent=Directory.GetParent(Path.GetFullPath(root));
             Guid id;

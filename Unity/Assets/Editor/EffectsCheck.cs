@@ -129,7 +129,8 @@ public static class EffectsCheck {
             Object.DestroyImmediate(group);
         }
         File.WriteAllLines(Path.Combine(folder,"waterfalls.csv"),rows,System.Text.Encoding.UTF8);
-        var g=new Grid(4824,6160);var d=new District(g);
+        // Use an empty tile so landmark collision shells cannot overlap this three-house fixture.
+        var g=new Grid(4900,6160);var d=new District(g);
         var inputs=new List<Feature>();
         for(int i=-1;i<2;i++){
             var f=new Feature{Layer="building",H=i==0?24:18};
@@ -174,7 +175,7 @@ public static class EffectsCheck {
         var bytes=new byte[65536];bytes[lot.Id]=255;mask.LoadRawTextureData(bytes);mask.Apply();
         walls.SetTexture("_Missing",mask);walls.SetFloat("_HasDamage",0);
         var mesh=sim.MeshData.Upload("Falling",true);var obj=Add(mesh,city,test.transform);
-        var bill=sim.Dust().Upload("Dust");var bounds=bill.bounds;bounds.Expand(150);bill.bounds=bounds;
+        var bill=sim.Dust().Upload("Dust");var bounds=bill.bounds;bounds.Expand(260);bill.bounds=bounds;
         var puff=Add(bill,dust,test.transform);puff.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
         dust.SetFloat("_Delay",1.48f);
         cam.transform.position=new Vector3(-17,23,-53);cam.transform.LookAt(new Vector3(0,9,0));
@@ -193,7 +194,7 @@ public static class EffectsCheck {
         var opening=breach.MeshData.Upload("Exposed frame",true);
         var cutaway=Add(opening,city,test.transform);
         var smoke=breach.Dust().Upload("Breach dust");
-        var volume=smoke.bounds;volume.Expand(80);smoke.bounds=volume;
+        var volume=smoke.bounds;volume.Expand(260);smoke.bounds=volume;
         var haze=Add(smoke,dust,test.transform);
         haze.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
         cam.transform.position=new Vector3(6.7f,11.6f,-31);cam.transform.LookAt(new Vector3(1,8.7f,-6));

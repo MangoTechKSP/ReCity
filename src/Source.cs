@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace ReCity
 {
-    public sealed class Source:IDisposable
+    public sealed partial class Source:IDisposable
     {
         readonly string atlas;
         readonly TileCache cache;
@@ -26,7 +26,10 @@ namespace ReCity
         static Func<string> Message(string key,params object[] args)=>()=>Texts.T(key,args);
         volatile bool disposed;
         volatile string template;
-        DateTime retry;
+        const int FailureLimit=5;
+        int consecutiveFailures;
+        public bool Paused {get{lock(state)return consecutiveFailures>=FailureLimit;}}
+        public int Failures {get{lock(state)return consecutiveFailures;}}
         public Source(string path):this(path,Download){}
         internal Source(string path,Func<string,CancellationToken,byte[]> request){
             this.request=request;
@@ -59,7 +62,10 @@ namespace ReCity
                 CancellationTokenSource stop=null;
                 lock(state){
                     if(disposed || value==(session!=null))return;
-                    if(value)session=new CancellationTokenSource();
+                    if(value){
+                        consecutiveFailures=0;
+                        session=new CancellationTokenSource();
+                    }
                     else{stop=session;session=null;}
                 }
                 // Old requests keep the old, cancelled session even if toggled back on.
@@ -76,7 +82,7 @@ namespace ReCity
         static byte[] Download(string url,CancellationToken cancel) {
             cancel.ThrowIfCancellationRequested();
             var req=(HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent="ReCity-KSP/0.2";req.Timeout=12000;req.ReadWriteTimeout=12000;
+            req.UserAgent="ReCity-KSP/1.1.0";req.Timeout=12000;req.ReadWriteTimeout=12000;
             req.AllowAutoRedirect=false;req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
             using(cancel.Register(()=>ThreadPool.QueueUserWorkItem(_=>req.Abort())))
             using(var response=(HttpWebResponse)req.GetResponse())
@@ -97,16 +103,29 @@ namespace ReCity
             endpoint.Wait(token);
             try{
                 if(template!=null)return template;
-                if(DateTime.UtcNow<retry)throw new IOException(Texts.T("status.retry"));
-                retry=DateTime.UtcNow.AddSeconds(45);
+                token.ThrowIfCancellationRequested();
                 string json=Encoding.UTF8.GetString(request("https://tiles.openfreemap.org/planet",token)).Replace("\\/","/");
                 var m=Regex.Match(json,@"https://tiles\.openfreemap\.org/planet/[A-Za-z0-9_/-]+/\{z\}/\{x\}/\{y\}\.pbf");
                 if(!m.Success)throw new InvalidDataException(Texts.T("status.endpoint"));
                 return template=m.Value;
             }finally{
-                if(token.IsCancellationRequested)retry=DateTime.MinValue;
+
                 endpoint.Release();
             }
+        }
+        // Count network attempts at completion, before releasing the HTTP slot.
+        // A cancelled request from a previous session cannot affect a new one.
+        void CompleteRequest(CancellationToken token,bool success){
+            CancellationTokenSource stop=null;
+            lock(state){
+                if(session==null || token.IsCancellationRequested)return;
+                consecutiveFailures=success?0:consecutiveFailures+1;
+                if(consecutiveFailures>=FailureLimit){
+                    stop=session;
+                    session=null;
+                }
+            }
+            stop?.Cancel();
         }
         public List<Feature> Read(Grid g,bool online) {
             CancellationToken token;
@@ -114,7 +133,12 @@ namespace ReCity
                 if(disposed)return null;
                 token=online && session!=null?session.Token:CancellationToken.None;
             }
-            try{return ReadCore(g,token,false);}
+            try{
+                var features=ReadCore(g,token,false);
+                if(features==null && g.Sites!=null)features=new List<Feature>();
+                if(features!=null && g.Imagery && EnableRoofs)AppendRoofs(g,features);
+                return features;
+            }
             catch(Exception)when(token.IsCancellationRequested){return null;}
         }
         List<Feature> ReadCore(Grid g,CancellationToken token,bool requireCache){
@@ -139,15 +163,20 @@ namespace ReCity
                 // CancellationToken.None is the explicit offline path. No endpoint lookup.
                 if(!token.CanBeCanceled)return null;
                 http.Wait(token);
+                List<Feature> map;
                 try{
                     string url=Template(token).Replace("{z}","14").Replace("{x}",g.X.ToString(CultureInfo.InvariantCulture))
                         .Replace("{y}",g.Y.ToString(CultureInfo.InvariantCulture));
                     token.ThrowIfCancellationRequested();
                     raw=request(url,token);
+                    token.ThrowIfCancellationRequested();
+                    if(raw.Length==0 || raw.Length>TileCache.MaxTileBytes)throw new InvalidDataException(Texts.T("status.size",id));
+                    map=Map.Read(raw,g);
+                    CompleteRequest(token,true);
+                }catch(Exception)when(!token.IsCancellationRequested){
+                    CompleteRequest(token,false);
+                    throw;
                 }finally{http.Release();}
-                token.ThrowIfCancellationRequested();
-                if(raw.Length==0 || raw.Length>TileCache.MaxTileBytes)throw new InvalidDataException(Texts.T("status.size",id));
-                var map=Map.Read(raw,g);
                 token.ThrowIfCancellationRequested();
                 if(!cache.Store(id,raw) && requireCache)throw new IOException(cache.Error);
                 return map;
@@ -186,9 +215,10 @@ namespace ReCity
                             token.ThrowIfCancellationRequested();
                         ReadCore(g,token,true);
                         if(bundled)local++;else disk.Add(g.Id);
+                        if(EnableRoofs)FetchRoofs(g,token);
                     }catch(Exception ex)when(!token.IsCancellationRequested){
                         failed++;last=g.Id+" "+ex.GetBaseException().Message;
-                        if(ex is WebException || failed>=3)return;
+                        if(Paused)return;
                     }
                     processed++;progress=Message("status.count",processed,total,failed);
                 }

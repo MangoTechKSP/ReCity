@@ -28,7 +28,7 @@
     激光雷达 	    激光雷达 	    LiDAR 	    光達 	    LiDAR 	    Лидар 	    LiDAR 	    LiDAR 	    LiDAR 	    LiDAR 	    LiDAR 
     估高 	    估高 	    Estimated 	    估高 	    推定 	    Оценка 	    Estimados 	    Estimés 	    Geschätzt 	    Stime 	    Estimados 
 启用	启用	Enable	啟用	有効	Вкл.	Activar	Activer	Aktivieren	Attiva	Ativar
-普通建筑	普通建筑	Buildings	一般建築	一般建築	Здания	Edificios	Bâtiments	Gebäude	Edifici	Prédios
+普通建筑	普通建筑	Ordinary buildings	一般建築	一般建築	Обычные здания	Edificios comunes	Bâtiments ordinaires	Normale Gebäude	Edifici comuni	Edifícios comuns
 道路	道路	Roads	道路	道路	Дороги	Vías	Routes	Straßen	Strade	Vias
 动态交通	动态交通	Traffic	動態交通	交通	Движение	Tráfico	Trafic	Verkehr	Traffico	Trânsito
 汽车 	汽车 	Cars 	汽車 	車 	Авто 	Coches 	Autos 	Autos 	Auto 	Carros 
@@ -41,10 +41,9 @@
 目标 	目标 	Target 	目標 	目標 	Цель 	Objetivo 	Cible 	Ziel 	Meta 	Alvo 
 载具周边	载具周边	Near vessel	載具周邊	機体周辺	У аппарата	Cerca de la nave	Près du véhicule	Am Fahrzeug	Presso il veicolo	Perto da nave
     细节 ×	    细节 ×	    Detail ×	    細節 ×	    詳細度 ×	    Детали ×	    Detalle ×	    Détail ×	    Details ×	    Dettagli ×	    Detalhe ×
-普通楼受撞破坏  ·  	普通楼受撞破坏  ·  	Impact damage ·  	普通樓受撞破壞  ·  	衝突破壊 ·  	Разрушения ·  	Daños por choque ·  	Dégâts d’impact ·  	Aufprallschäden ·  	Danni da urto ·  	Danos por impacto ·  
+建筑受撞破坏	建筑受撞破坏	Impact damage	建築受撞破壞	衝突破壊	Разрушения	Daños por choque	Dégâts d’impact	Aufprallschäden	Danni da urto	Danos por impacto
 修复全部	修复全部	Repair all	修復全部	全修復	Восстановить всё	Reparar todo	Tout réparer	Alle reparieren	Ripara tutto	Reparar tudo
-仅本次飞行保留损坏。地标受保护，载具不受反作用力。	仅本次飞行保留损坏。地标受保护，载具不受反作用力。	Damage lasts this flight only. Landmarks are protected. No force on vessels.	僅本次飛行保留損壞。地標受保護，載具不受反作用力。	損傷は今回の飛行のみ。名所は保護され、機体への反力なし。	Урон до конца полёта. Объекты защищены, отдачи нет.	Daño solo en este vuelo. Monumentos protegidos, sin retroceso.	Dégâts pour ce vol. Sites protégés, sans recul.	Schäden nur für diesen Flug. Wahrzeichen geschützt, kein Rückstoß.	Danni solo per questo volo. Monumenti protetti, nessun rinculo.	Danos só neste voo. Marcos protegidos, sem recuo.
-纽约旧世贸双塔   ·   替换现代世贸一号楼	纽约旧世贸双塔   ·   替换现代世贸一号楼	NYC Twin Towers · Replace One WTC	紐約舊世貿雙塔   ·   替換現代世貿一號樓	旧ツインタワーでワンWTCを置換	Башни-близнецы вместо 1 ВТЦ	Torres Gemelas en lugar de One WTC	Tours jumelles à la place du One WTC	Zwillingstürme statt One WTC	Torri Gemelle al posto di One WTC	Torres Gêmeas no lugar do One WTC
+纽约旧世贸双塔   ·   替换现代世贸一号楼	纽约旧世贸双塔   ·   替换现代世贸园区	NYC Twin Towers · Replace the modern WTC complex	紐約舊世貿雙塔   ·   替換現代世貿園區	ニューヨーク旧ツインタワーに切り替える（現代のWTC地区を置換）	Башни-близнецы вместо современного комплекса ВТЦ	Torres Gemelas en lugar del complejo actual del WTC	Tours jumelles à la place du complexe actuel du WTC	Zwillingstürme statt des modernen WTC-Komplexes	Torri Gemelle al posto del complesso attuale del WTC	Torres Gêmeas no lugar do complexo atual do WTC
 检测到 OSMRoads，重影时可用 Alt+O 关闭其楼和路。	检测到 OSMRoads，重影时可用 Alt+O 关闭其楼和路。	OSMRoads detected. Alt+O hides its buildings and roads if duplicated.	檢測到 OSMRoads，重影時可用 Alt+O 關閉其樓和路。	OSMRoads検出。重複時はAlt+Oで建物と道路を非表示。	OSMRoads обнаружен. Alt+O скроет дубли зданий и дорог.	OSMRoads detectado. Alt+O oculta sus edificios y vías duplicados.	OSMRoads détecté. Alt+O masque ses bâtiments et routes en double.	OSMRoads erkannt. Alt+O blendet doppelte Häuser und Straßen aus.	OSMRoads attivo. Alt+O nasconde edifici e strade doppi.	OSMRoads detectado. Alt+O oculta prédios e vias duplicados.
 Parallax 地形保留     GPU 过滤 	Parallax 地形保留     GPU 过滤 	Parallax terrain · GPU filters 	Parallax 地形保留     GPU 過濾 	Parallax地形維持 · GPU処理 	Рельеф Parallax · Фильтры GPU 	Terreno Parallax · Filtros GPU 	Terrain Parallax · Filtres GPU 	Parallax-Gelände · GPU-Filter 	Terreno Parallax · Filtri GPU 	Terreno Parallax · Filtros GPU 
    待刷新 	   待刷新 	   Pending 	   待更新 	   更新待ち 	   В очереди 	   Pendientes 	   En attente 	   Offen 	   In attesa 	   Pendentes 
@@ -65,7 +64,6 @@ Parallax 地形保留     GPU 过滤 	Parallax 地形保留     GPU 过滤 	Para
 请输入非负整数。原设置未改变。	请输入非负整数。原设置未改变。	Enter a whole number ≥ 0. Limit unchanged.	請輸入非負整數。原設定未改變。	0以上の整数を入力。設定は未変更。	Введите целое число ≥ 0. Лимит прежний.	Introduce un entero ≥ 0. Sin cambios.	Entier ≥ 0 requis. Limite inchangée.	Ganze Zahl ≥ 0 eingeben. Limit unverändert.	Inserisci un intero ≥ 0. Nessuna modifica.	Digite um inteiro ≥ 0. Limite inalterado.
 已保存，不限容量。	已保存，不限容量。	Saved. Unlimited.	已儲存，不限容量。	保存済み。無制限。	Сохранено без лимита.	Guardado sin límite.	Enregistré sans limite.	Unbegrenzt gespeichert.	Salvato senza limiti.	Salvo sem limite.
 已保存 	已保存 	Saved 	已儲存 	保存済み 	Сохранено 	Guardado 	Enregistré 	Gespeichert 	Salvato 	Salvo 
-联网取图   ·   关闭后只用随包地图与本机缓存	联网取图   ·   关闭后只用随包地图与本机缓存	Online maps · If off, use bundled maps and local cache only	線上下載地圖   ·   關閉後只用隨包地圖與本機快取	地図のダウンロード · オフ時は同梱地図とキャッシュのみ	Карты онлайн · Если выкл., только комплект и кэш	Mapas en línea · Al desactivar, solo mapas incluidos y caché	Cartes en ligne · Sinon cartes incluses et cache	Onlinekarten · Sonst nur mitgelieferte Karten und Cache	Mappe online · Se disattivate, solo mappe incluse e cache	Mapas online · Se desligado, só mapas incluídos e cache
 缓存 	缓存 	Cache 	快取 	キャッシュ 	Кэш 	Caché 	Cache 	Cache 	Cache 	Cache 
 不限	不限	Unlimited	不限	無制限	Без лимита	Sin límite	Illimité	Unbegrenzt	Illimitata	Sem limite
 容量 MiB	容量 MiB	MiB cap	容量 MiB	上限 MiB	МиБ	Tope MiB	Max MiB	MiB max.	Max MiB	Máx. MiB
@@ -75,7 +73,7 @@ Parallax 地形保留     GPU 过滤 	Parallax 地形保留     GPU 过滤 	Para
 镜头周边	镜头周边	Near camera	鏡頭周邊	カメラ周辺	У камеры	Cerca de la cámara	Près de la caméra	An der Kamera	Presso la camera	Perto da câmera
 缓存 3×3	缓存 3×3	Cache 3×3	快取 3×3	保存 3×3	Кэш 3×3	Caché 3×3	Cache 3×3	Cache 3×3	Cache 3×3	Cache 3×3
 缓存 5×5	缓存 5×5	Cache 5×5	快取 5×5	保存 5×5	Кэш 5×5	Caché 5×5	Cache 5×5	Cache 5×5	Cache 5×5	Cache 5×5
-离线中。如需下载新区域，请先在离线缓存页开启联网取图。	离线中。如需下载新区域，请先在离线缓存页开启联网取图。	Offline. Enable online maps under Cache to download new areas.	離線中。如需下載新區域，請先在離線快取頁開啟線上下載地圖。	オフライン。新規地域はキャッシュで地図取得を有効にしてください。	Автономно. Для загрузки включите карты онлайн на вкладке «Кэш».	Sin conexión. Activa mapas en línea en Caché para descargar zonas.	Hors ligne. Activez les cartes en ligne dans Cache pour télécharger des zones.	Offline. Für neue Gebiete Onlinekarten im Cache aktivieren.	Offline. Attiva le mappe online in Cache per scaricare aree.	Offline. Ative mapas online em Cache para baixar áreas.
+离线中。如需下载新区域，请先在离线缓存页开启联网取图。	离线中。如需下载新区域，请先在离线缓存页开启城市串流。	Offline. Enable City streaming under Cache to download new areas.	離線中。如需下載新區域，請先在離線快取頁開啟城市串流。	オフラインです。新しい地域を取得するにはキャッシュで「都市のストリーミング」をオンにしてください。	Для загрузки новых регионов включите «Потоковая загрузка городов» на вкладке «Кэш».	Sin conexión. Activa «Carga de ciudades en línea» en Caché para descargar zonas.	Hors ligne. Activez « Chargement des villes en ligne » dans Cache pour télécharger des zones.	Offline. Für neue Gebiete „Stadt-Streaming“ im Cache aktivieren.	Offline. Attiva «Streaming città» in Cache per scaricare nuove aree.	Offline. Ative “Streaming de cidades” em Cache para baixar novas áreas.
 停止预缓存	停止预缓存	Stop prefetch	停止預快取	先読み停止	Остановить загрузку	Detener precarga	Arrêter le préchargement	Vorladen stoppen	Ferma precaricamento	Parar pré-carga
 复制纬度   	复制纬度   	Copy latitude   	複製緯度   	緯度をコピー   	Копировать широту   	Copiar latitud   	Copier latitude   	Breite kopieren   	Copia latitudine   	Copiar latitude   
 复制经度   	复制经度   	Copy longitude   	複製經度   	経度をコピー   	Копировать долготу   	Copiar longitud   	Copier longitude   	Länge kopieren   	Copia longitudine   	Copiar longitude   
@@ -101,3 +99,76 @@ Parallax 地形保留     GPU 过滤 	Parallax 地形保留     GPU 过滤 	Para
 建筑渲染范围	建筑渲染范围	Building range	建築渲染範圍	建物の描画範囲	Дальность зданий	Alcance de edificios	Portée des bâtiments	Gebäudereichweite	Distanza edifici	Alcance dos edifícios
 默认范围	默认范围	Default range	預設範圍	標準範囲	По умолчанию	Por defecto	Par défaut	Standard	Predefinita	Padrão
 当前纬度有效范围	当前纬度有效范围	Range at this latitude	目前緯度有效範圍	この緯度での範囲	Радиус на этой широте	Radio en esta latitud	Portée à cette latitude	Reichweite auf diesem Breitengrad	Raggio a questa latitudine	Raio nesta latitude
+城市串流	城市串流	City streaming	城市串流	都市のストリーミング	Потоковая загрузка городов	Carga de ciudades en línea	Chargement des villes en ligne	Stadt-Streaming	Streaming città	Streaming de cidades
+连续五次串流失败，已暂停。勾选城市串流以恢复。	连续五次串流失败，已暂停。勾选城市串流以恢复。	Paused after five consecutive failures. Check City streaming to resume.	連續五次串流失敗，已暫停。勾選城市串流以恢復。	5 回連続で取得に失敗したため一時停止しました。「都市のストリーミング」をオンにすると再開します。	Пять ошибок подряд. Для возобновления включите «Потоковая загрузка городов».	En pausa tras cinco fallos seguidos. Activa «Carga de ciudades en línea» para reanudar.	Pause après cinq échecs consécutifs. Cochez « Chargement des villes en ligne » pour reprendre.	Nach fünf Fehlern in Folge pausiert. Zum Fortsetzen „Stadt-Streaming“ aktivieren.	In pausa dopo cinque errori di fila. Attiva «Streaming città» per riprendere.	Pausa após cinco falhas seguidas. Marque “Streaming de cidades” para retomar.
+区域动物	区域动物	Local wildlife	區域動物	地域の動物	Местная фауна	Fauna local	Faune locale	Lokale Tierwelt	Fauna locale	Fauna local
+可见动物	可见动物	Animals in view	可見動物	表示中の動物	Видимые животные	Animales visibles	Animaux visibles	Sichtbare Tiere	Animali visibili	Animais visíveis
+死亡	死亡	Dead	死亡	死亡	Погибло	Muertos	Morts	Verendet	Morti	Mortos
+损毁真实程度	损毁真实程度	Damage realism	損毀擬真度	破壊のリアルさ	Реализм разрушений	Realismo de daños	Réalisme des dégâts	Schadensrealismus	Realismo dei danni	Realismo dos danos
+简化	简化	Simple	簡化	簡易	Упрощённый	Simple	Simplifié	Einfach	Semplice	Simples
+标准	标准	Standard	標準	標準	Стандартный	Estándar	Standard	Standard	Standard	Padrão
+最高	最高	Maximum	最高	最高	Максимальный	Máximo	Maximum	Maximal	Massimo	Máximo
+所有建筑可损毁，高楼从顶部依次坍塌。	所有建筑可损毁，高楼从顶部依次坍塌。	All buildings can take damage. Tall buildings collapse from the top down.	所有建築皆可損毀，高樓從頂部逐層坍塌。	すべての建物が損傷し、高層ビルは上から順に崩れます。	Повреждаются все здания. Высотки обрушиваются сверху вниз.	Todos los edificios pueden sufrir daños. Los altos se derrumban de arriba abajo.	Tous les bâtiments peuvent subir des dégâts. Les tours s’effondrent du haut vers le bas.	Alle Gebäude können beschädigt werden. Hochhäuser stürzen von oben nach unten ein.	Tutti gli edifici possono subire danni. I grattacieli crollano dall’alto verso il basso.	Todos os prédios podem sofrer danos. Os mais altos desabam de cima para baixo.
+场地编辑	场地编辑	Site editor	場地編輯	敷地編集	Редактор площадок	Editor de terrenos	Éditeur de terrains	Geländeeditor	Editor aree	Editor de áreas
+场地名称	场地名称	Site name	場地名稱	敷地名	Название площадки	Nombre del terreno	Nom du terrain	Geländename	Nome area	Nome da área
+载具位置	载具位置	Vessel position	載具位置	機体の位置	Положение аппарата	Posición de la nave	Position du véhicule	Fahrzeugposition	Posizione veicolo	Posição da nave
+镜头目标	镜头目标	Camera target	鏡頭目標	カメラの目標	Цель камеры	Objetivo de cámara	Cible de la caméra	Kameraziel	Punto inquadrato	Alvo da câmera
+地标位置	地标位置	Landmark position	地標位置	名所の位置	Положение объекта	Ubicación del lugar	Position du repère	Position des Wahrzeichens	Posizione monumento	Local do marco
+点选地面	点选地面	Pick on terrain	點選地面	地表を選択	Выбрать на местности	Elegir en el suelo	Choisir au sol	Am Boden wählen	Scegli sul terreno	Selecionar no solo
+单击地面选址，Esc 取消	单击地面选址，Esc 取消	Click the ground to place the site. Press Esc to cancel.	按一下地面選址，Esc 取消	地面をクリックして選択。Esc でキャンセル	Щёлкните по земле для выбора места. Esc для отмены.	Haz clic en el suelo para elegir el sitio. Esc para cancelar.	Cliquez au sol pour choisir le lieu. Échap pour annuler.	Auf den Boden klicken, um den Ort zu wählen. Esc zum Abbrechen.	Fai clic sul terreno per scegliere il punto. Esc per annullare.	Clique no solo para escolher o local. Esc para cancelar.
+纬度	纬度	Latitude	緯度	緯度	Широта	Latitud	Latitude	Breitengrad	Latitudine	Latitude
+经度	经度	Longitude	經度	経度	Долгота	Longitud	Longitude	Längengrad	Longitudine	Longitude
+清场半径	清场半径	Clearing radius	清場半徑	整地半径	Радиус расчистки	Radio de despeje	Rayon de dégagement	Freier Radius	Raggio di sgombero	Raio de limpeza
+整平地面	整平地面	Level terrain	整平地面	地面を平らにする	Выровнять землю	Nivelar terreno	Aplanir le sol	Boden ebnen	Livella terreno	Nivelar terreno
+内置资源	内置资源	Built-in assets	內建資源	標準素材	Встроенные ресурсы	Recursos incluidos	Ressources intégrées	Enthaltene Objekte	Risorse incluse	Recursos incluídos
+导入模型	导入模型	Import model	匯入模型	モデルを読み込む	Импорт модели	Importar modelo	Importer un modèle	Modell importieren	Importa modello	Importar modelo
+仅清场	仅清场	Clear only	僅清場	撤去のみ	Только расчистка	Solo despejar	Dégager seulement	Nur freiräumen	Solo sgombero	Apenas limpar
+阔叶树	阔叶树	Broadleaf tree	闊葉樹	広葉樹	Лиственное дерево	Árbol de hoja ancha	Feuillu	Laubbaum	Latifoglia	Árvore de folhas largas
+松树	松树	Pine	松樹	マツ	Сосна	Pino	Pin	Kiefer	Pino	Pinheiro
+棕榈树	棕榈树	Palm	棕櫚樹	ヤシ	Пальма	Palmera	Palmier	Palme	Palma	Palmeira
+选择文件	选择文件	Choose file	選擇檔案	ファイル選択	Выбрать файл	Elegir archivo	Choisir un fichier	Datei wählen	Scegli file	Escolher arquivo
+模型文件	模型文件	Model file	模型檔案	モデルファイル	Файл модели	Archivo del modelo	Fichier du modèle	Modelldatei	File modello	Arquivo do modelo
+旋转	旋转	Rotation	旋轉	回転	Поворот	Rotación	Rotation	Drehung	Rotazione	Rotação
+缩放	缩放	Scale	縮放	拡大縮小	Масштаб	Escala	Échelle	Skalierung	Scala	Escala
+预览	预览	Preview	預覽	プレビュー	Предпросмотр	Vista previa	Aperçu	Vorschau	Anteprima	Prévia
+取消预览	取消预览	Close preview	取消預覽	プレビュー終了	Закрыть просмотр	Cerrar vista previa	Fermer l’aperçu	Vorschau schließen	Chiudi anteprima	Fechar prévia
+保存场地	保存场地	Save site	儲存場地	敷地を保存	Сохранить площадку	Guardar terreno	Enregistrer le terrain	Gelände speichern	Salva area	Salvar área
+新建场地	新建场地	New site	新增場地	新しい敷地	Новая площадка	Nuevo terreno	Nouveau terrain	Neues Gelände	Nuova area	Nova área
+已保存场地	已保存场地	Saved sites	已儲存場地	保存した敷地	Сохранённые площадки	Terrenos guardados	Terrains enregistrés	Gespeicherte Gelände	Aree salvate	Áreas salvas
+删除场地	删除场地	Delete site	刪除場地	敷地を削除	Удалить площадку	Eliminar terreno	Supprimer le terrain	Gelände löschen	Elimina area	Excluir área
+确认删除	确认删除	Confirm deletion	確認刪除	削除を確定	Подтвердить удаление	Confirmar borrado	Confirmer la suppression	Löschen bestätigen	Conferma eliminazione	Confirmar exclusão
+撤销	撤销	Undo	復原	元に戻す	Отменить действие	Deshacer	Annuler l’action	Rückgängig	Annulla azione	Desfazer
+当前预览	当前预览	Current preview	目前預覽	現在のプレビュー	Текущий просмотр	Vista previa actual	Aperçu actuel	Aktuelle Vorschau	Anteprima attuale	Prévia atual
+已保存	已保存	Saved	已儲存	保存済み	Сохранено	Guardado	Enregistré	Gespeichert	Salvato	Salvo
+已撤销	已撤销	Undone	已復原	元に戻しました	Действие отменено	Deshecho	Action annulée	Rückgängig gemacht	Azione annullata	Ação desfeita
+地面过陡，请缩小半径	地面过陡，请缩小半径	Terrain too steep. Reduce the radius.	地面過陡，請縮小半徑	斜面が急すぎます。半径を小さくしてください。	Слишком крутой склон. Уменьшите радиус.	Pendiente excesiva. Reduce el radio.	Pente trop forte. Réduisez le rayon.	Gelände zu steil. Radius verkleinern.	Terreno troppo ripido. Riduci il raggio.	Terreno muito inclinado. Reduza o raio.
+坐标或参数无效	坐标或参数无效	Invalid coordinates or settings	座標或參數無效	座標または設定が無効です	Неверные координаты или параметры	Coordenadas o ajustes no válidos	Coordonnées ou paramètres invalides	Ungültige Koordinaten oder Einstellungen	Coordinate o parametri non validi	Coordenadas ou parâmetros inválidos
+请先选择模型	请先选择模型	Select a model first	請先選擇模型	先にモデルを選択してください	Сначала выберите модель	Primero elige un modelo	Sélectionnez d’abord un modèle	Zuerst ein Modell wählen	Prima scegli un modello	Selecione um modelo primeiro
+预览仅在场地附近可见	预览仅在场地附近可见	Preview visible near the site only	僅在場地附近可見預覽	敷地付近でのみプレビューできます	Предпросмотр виден только у площадки	Vista previa visible solo cerca del terreno	Aperçu visible uniquement près du terrain	Vorschau nur in Geländenähe sichtbar	Anteprima visibile solo vicino all’area	Prévia visível apenas perto da área
+使用所选资源	使用所选资源	Use selected asset	使用所選資源	選択した素材を使用	Применить выбранное	Usar recurso elegido	Utiliser la sélection	Auswahl verwenden	Usa risorsa scelta	Usar recurso selecionado
+卫星影像补楼	卫星影像补楼	Fill buildings from satellite imagery	衛星影像補樓	衛星画像で建物を補完	Здания по спутниковым снимкам	Añadir edificios por satélite	Compléter les bâtiments par satellite	Gebäude aus Satellitenbildern ergänzen	Edifici da immagini satellitari	Adicionar prédios por satélite
+已识别建筑	已识别建筑	Detected buildings	已辨識建築	検出した建物	Распознано зданий	Edificios detectados	Bâtiments détectés	Erkannte Gebäude	Edifici rilevati	Prédios detectados
+路灯	路灯	Streetlights	路燈	街灯	Уличные фонари	Farolas	Lampadaires	Straßenlaternen	Lampioni	Iluminação pública
+正在读取影像	正在读取影像	Loading imagery	正在讀取影像	画像を読み込み中	Загрузка снимков	Cargando imágenes	Chargement des images	Bilder werden geladen	Caricamento immagini	Carregando imagens
+等待影像	等待影像	Waiting for imagery	等待影像	画像を待機中	Ожидание снимков	Esperando imágenes	En attente d’images	Warte auf Bilder	In attesa di immagini	Aguardando imagens
+请先选择地面	请先选择地面	Pick a point on the ground first	請先選擇地面	先に地面を選択してください	Сначала выберите точку на земле	Elige un punto en el suelo	Sélectionnez d’abord un point au sol	Zuerst einen Bodenpunkt wählen	Prima scegli un punto sul terreno	Escolha um ponto no solo primeiro
+编辑	编辑	Edit	編輯	編集	Изменить	Editar	Modifier	Bearbeiten	Modifica	Editar
+场地	场地	Site	場地	敷地	Площадка	Terreno	Terrain	Gelände	Area	Área
+已取消	已取消	Cancelled	已取消	キャンセル済み	Отменено	Cancelado	Annulé	Abgebrochen	Annullato	Cancelado
+米	米	m	公尺	m	м	m	m	m	m	m
+从文件夹导入	从文件夹导入	Import from folder	從資料夾匯入	フォルダーから読み込む	Импорт из папки	Importar de carpeta	Importer un dossier	Aus Ordner importieren	Importa da cartella	Importar da pasta
+未找到 OBJ 文件	未找到 OBJ 文件	No OBJ files found	找不到 OBJ 檔案	OBJ ファイルが見つかりません	Файлы OBJ не найдены	No se encontraron archivos OBJ	Aucun fichier OBJ trouvé	Keine OBJ-Dateien gefunden	Nessun file OBJ trovato	Nenhum arquivo OBJ encontrado
+恢复	恢复	Restore	還原	復元	Восстановить	Restaurar	Restaurer	Wiederherstellen	Ripristina	Restaurar
+当前资源	当前资源	Current asset	目前資源	現在の素材	Текущий ресурс	Recurso actual	Ressource actuelle	Aktuelles Objekt	Risorsa attuale	Recurso atual
+资源库	资源库	Asset library	資源庫	素材ライブラリ	Библиотека ресурсов	Biblioteca de recursos	Bibliothèque	Objektbibliothek	Libreria risorse	Biblioteca de recursos
+请输入名称	请输入名称	Enter a name	請輸入名稱	名前を入力してください	Введите название	Escribe un nombre	Saisissez un nom	Namen eingeben	Inserisci un nome	Digite um nome
+导入失败	导入失败	Import failed	匯入失敗	読み込み失敗	Ошибка импорта	Error de importación	Échec de l’importation	Import fehlgeschlagen	Importazione non riuscita	Falha na importação
+从剪贴板粘贴	从剪贴板粘贴	Paste from clipboard	從剪貼簿貼上	クリップボードから貼り付け	Вставить из буфера	Pegar del portapapeles	Coller du presse-papiers	Aus Zwischenablage einfügen	Incolla dagli appunti	Colar da área de transferência
+影像来源	影像来源	Imagery source	影像來源	画像の出典	Источник снимков	Fuente de imágenes	Source des images	Bildquelle	Fonte immagini	Fonte das imagens
+支持同目录的 MTL 材质。	支持同目录的 MTL 材质。	MTL materials in the same folder are supported.	支援同一資料夾內的 MTL 材質。	同じフォルダーの MTL マテリアルに対応します。	Поддерживаются материалы MTL из той же папки.	Se admiten materiales MTL de la misma carpeta.	Les matériaux MTL du même dossier sont pris en charge.	MTL-Materialien im gleichen Ordner werden unterstützt.	Sono supportati i materiali MTL nella stessa cartella.	Materiais MTL da mesma pasta são aceitos.
+建筑结构复杂度	建筑结构复杂度	Building complexity	建築結構複雜度	建物の構造の複雑さ	Сложность зданий	Complejidad de edificios	Complexité des bâtiments	Gebäudekomplexität	Complessità degli edifici	Complexidade dos edifícios
+低速实体碰撞	低速实体碰撞	Low-speed collisions	低速實體碰撞	低速時の物理衝突	Физические столкновения на малой скорости	Colisiones físicas a baja velocidad	Collisions physiques à basse vitesse	Physische Kollisionen bei geringer Geschwindigkeit	Collisioni fisiche a bassa velocità	Colisões físicas em baixa velocidade
+低速时启用附近建筑的实体碰撞，高速时仅检测损毁。	低速时启用附近建筑的实体碰撞，高速时仅检测损毁。	At low speeds, nearby buildings have physical collisions. At high speeds, only damage is detected.	低速時啟用附近建築的實體碰撞，高速時僅偵測損毀。	低速時は付近の建物との物理衝突が有効になります。高速時は損傷のみを判定します。	На малой скорости действуют физические столкновения с ближайшими зданиями. На высокой скорости учитывается только урон.	A baja velocidad se activan las colisiones físicas con edificios cercanos. A alta velocidad solo se detectan los daños.	À basse vitesse, les collisions physiques avec les bâtiments proches sont activées. À grande vitesse, seuls les dégâts sont détectés.	Bei geringer Geschwindigkeit sind physische Kollisionen mit nahen Gebäuden aktiv. Bei hoher Geschwindigkeit werden nur Schäden erfasst.	A bassa velocità si attivano le collisioni fisiche con gli edifici vicini. Ad alta velocità vengono rilevati solo i danni.	Em baixa velocidade, as colisões físicas com edifícios próximos ficam ativas. Em alta velocidade, apenas os danos são detectados.
+碰撞体	碰撞体	Colliders	碰撞體	コライダー	Коллайдеры	Colisionadores	Volumes de collision	Kollisionskörper	Volumi di collisione	Colisores
+实体碰撞已自动暂停	实体碰撞已自动暂停	Physical collisions paused automatically	實體碰撞已自動暫停	物理衝突を自動的に一時停止しました	Физические столкновения автоматически приостановлены	Colisiones físicas pausadas automáticamente	Collisions physiques suspendues automatiquement	Physische Kollisionen automatisch pausiert	Collisioni fisiche sospese automaticamente	Colisões físicas pausadas automaticamente
+模型细节不影响建筑加载范围。	模型细节不影响建筑加载范围。	Model detail does not affect building loading distance.	模型細節不影響建築載入範圍。	モデルの精細度は建物の読み込み範囲に影響しません。	Детализация моделей не влияет на дальность загрузки зданий.	El nivel de detalle de los modelos no afecta a la distancia de carga de los edificios.	Le niveau de détail des modèles ne modifie pas la distance de chargement des bâtiments.	Die Modelldetails ändern die Ladereichweite der Gebäude nicht.	Il dettaglio dei modelli non influisce sulla distanza di caricamento degli edifici.	O nível de detalhe dos modelos não afeta a distância de carregamento dos edifícios.

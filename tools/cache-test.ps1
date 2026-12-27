@@ -20,7 +20,7 @@ $code.Replace('root=args[0];',$init+'root=args[0];') | Set-Content -LiteralPath 
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$root\src\Source.cs;$root\src\TileCache.cs;$root\src\Texts.cs;$root\Unity\Assets\City\*.cs;$entry" />
+    <Compile Include="$root\src\Source.cs;$root\src\Satellite.cs;$root\src\OrthoCodec.cs;$root\src\TileCache.cs;$root\src\Texts.cs;$root\Unity\Assets\City\*.cs;$entry" />
     <Reference Include="$managed\UnityEngine.*Module.dll;$managed\UnityEngine.dll" />
   </ItemGroup>
 </Project>
