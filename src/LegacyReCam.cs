@@ -14,7 +14,7 @@ namespace ReCity
         const BindingFlags Members=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
         static readonly Guid Module=new Guid("252c03ef-34b9-4985-846c-bed33e32c281");
         static Harmony patches;
-        static MethodInfo update,draw,toggle,reset,unlock;
+        static MethodInfo update,draw,toggle,tick,paint;
         static FieldInfo cameraOwner,icons,replay,studio,director;
         static PropertyInfo pause,replaying,filming,taking,moving;
         static Texture2D[] slots;
@@ -44,13 +44,15 @@ namespace ReCity
                     update=scene.GetMethod("UpdateUI",Members);
                     draw=scene.GetMethod("DrawTopWindow",Members);
                     toggle=scene.GetMethod("Toggle",Members);
-                    reset=scene.GetMethod("ResetTop",Members);
-                    unlock=scene.GetMethod("Unlock",Members);
+                    tick=asm.GetType("ReCam.ToolbarMotion",true).GetMethod("Tick",Members);
+                    paint=asm.GetType("ReCam.ToolbarLayout",true).GetMethod("Paint",Members);
                     if(cameraOwner==null || icons?.FieldType!=typeof(Texture2D[]) || pause==null ||
                        replaying==null || filming==null || taking==null || moving==null ||
-                       update==null || draw==null || toggle==null || reset==null || unlock==null)return;
+                       update==null || draw==null || toggle==null || tick==null || paint==null)return;
                     patches=new Harmony(Owner);
                     patches.Patch(update,prefix:new HarmonyMethod(typeof(LegacyReCam),nameof(BeforeUI)));
+                    patches.Patch(tick,prefix:new HarmonyMethod(typeof(LegacyReCam),nameof(KeepBar)));
+                    patches.Patch(paint,prefix:new HarmonyMethod(typeof(LegacyReCam),nameof(Highlight)));
                     patches.Patch(draw,prefix:new HarmonyMethod(typeof(LegacyReCam),nameof(BeforeDraw)),
                         finalizer:new HarmonyMethod(typeof(LegacyReCam),nameof(AfterDraw)));
                     Debug.Log("[ReCity] ReCam 1.0.5 position shortcut active.");
@@ -78,30 +80,40 @@ namespace ReCity
 
         // requestedTab is only set by the old toolbar's GUI.Button on a completed click.
         // Do not open from mouse down, hover, a tab in the main window or a keyboard event.
-        static bool BeforeUI(object __instance,ref int ___requestedTab,bool ___hidden,bool ___visible,bool ___locked)
+        static void BeforeUI(object __instance,ref int ___requestedTab,bool ___hidden,bool ___visible)
         {
-            if(failed || patches==null || !HighLogic.LoadedSceneIsFlight)return true;
+            if(failed || patches==null || !HighLogic.LoadedSceneIsFlight)return;
             try{
                 bool showing=PositionApi.IsOpen();
                 if(___requestedTab==Pin){
                     ___requestedTab=-1;
-                    if(!showing && !___hidden && Application.isFocused){
-                        bool blocked=Busy();
-                        if(!blocked)showing=PositionApi.Open();
-                        if(!showing)ScreenMessages.PostScreenMessage(
-                            Texts.T(blocked?"请先恢复正常飞行":"请在地球的外部飞行视角使用"),4,ScreenMessageStyle.UPPER_CENTER);
+                    if(!___hidden && Application.isFocused){
+                        if(showing){
+                            PositionApi.Close();
+                            showing=PositionApi.IsOpen();
+                        }else{
+                            bool blocked=Busy();
+                            if(!blocked)showing=PositionApi.Open();
+                            if(!showing)ScreenMessages.PostScreenMessage(
+                                Texts.T(blocked?"请先恢复正常飞行":"请在地球的外部飞行视角使用"),4,ScreenMessageStyle.UPPER_CENTER);
+                        }
                     }
                 }
-                if(!showing){covered=false;return true;}
-                // Includes direct entry through ReCity. Don't let Alt+F8 or a delayed
-                // toolbar event reopen a second panel over the coordinate text fields.
-                ___requestedTab=-1;
-                if(___visible)toggle.Invoke(__instance,null);
-                if(!covered)reset.Invoke(__instance,null);
-                if(___locked)unlock.Invoke(__instance,null);
-                covered=true;
-                return false;
-            }catch(Exception e){Disable(e);return true;}
+                if(showing && !covered && ___visible)toggle.Invoke(__instance,null);
+                covered=showing;
+                // Leave UpdateUI running so hit testing, mouse locks and the
+                // other toolbar items keep working while the pin is selected.
+            }catch(Exception e){Disable(e);}
+        }
+
+        static void KeepBar(ref bool trigger)
+        {
+            if(!failed && patches!=null && PositionApi.IsOpen())trigger=true;
+        }
+
+        static void Highlight(ref int active)
+        {
+            if(!failed && patches!=null && PositionApi.IsOpen())active=Pin;
         }
 
         // The shared label is borrowed only inside the top bar draw. Even GUI.ExitGUI
@@ -173,8 +185,10 @@ namespace ReCity
             covered=failed=false;
             RestoreIcon();
             if(h==null)return;
-            try{h.Unpatch(draw,HarmonyPatchType.All,Owner);}
-            finally{h.Unpatch(update,HarmonyPatchType.All,Owner);}
+            foreach(var method in new[]{draw,paint,tick,update}){
+                try{h.Unpatch(method,HarmonyPatchType.All,Owner);}
+                catch(Exception e){Debug.LogWarning("[ReCity] ReCam hook cleanup: "+e.Message);}
+            }
         }
     }
 }

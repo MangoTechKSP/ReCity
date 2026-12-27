@@ -31,7 +31,7 @@ class Probe {
         if(size!=32)throw new Exception("GPU layout");
         var plugin=Assembly.LoadFrom(Path.Combine(roots[3],"ReCity.dll"));
         var positionApi=plugin.GetType("ReCity.PositionApi",true);
-        foreach(var name in new[]{"Open","IsOpen"}){
+        foreach(var name in new[]{"Open","Close","IsOpen"}){
             var entry=positionApi.GetMethod(name,BindingFlags.Public|BindingFlags.Static,null,Type.EmptyTypes,null);
             if(entry==null || entry.ReturnType!=typeof(bool))throw new Exception("PositionApi."+name);
         }

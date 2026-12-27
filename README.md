@@ -1,4 +1,4 @@
-# ReCity 1.2.0 · Sol 地球城市景观
+# ReCity 1.2.1 · Sol 地球城市景观
 
 [下载 Release](https://github.com/MangoTechKSP/ReCity/releases/latest) · [全部地标](https://github.com/MangoTechKSP/ReCity/blob/main/Checks/landmarks.csv) · [上海和迪拜的建模参考](docs/towers.md) · [报告问题](https://github.com/MangoTechKSP/ReCity/issues)
 
@@ -15,6 +15,16 @@ ReCity brings real-world cities to full-scale **Sol Earth** in KSP 1.12.5 on Win
 5. Under **City → Building range**, use the slider from 500 m to 25 km in 250 m steps, or type a distance such as `1201`, `8000m` or `12.5 km` and press Enter or **Apply**. Typed values are saved to the nearest metre. **Default range** restores the original 3×3 neighborhood. The selected distance is measured horizontally from the camera or ReCam target to the nearest tile edge. Nearby buildings stay loaded when you pan. At long ranges the visible skyline loads in batches. Detailed surfaces, traffic and planting load as you approach.
 6. Disable overlapping scenery from OSMRoads or static packs. ReCam is optional. Read [ReAtmo compatibility notes](https://github.com/MangoTechKSP/ReAtmo#compatibility) before combining weather or visual mods.
 7. Open **Alt+Y → Position** or use the pin on the ReCam 1.0.5 flight bar. Choosing one of the 2,017 offline destinations fills in the coordinates. Set height above terrain or water and confirm before moving. The transfer resets surface velocity. Leave clearance over tall buildings. Only the **Online search** button sends the search text to [Photon](https://github.com/komoot/photon#photon). This optional service needs no key and may rate-limit requests.
+
+## 1.2.1 · 快速定位、ReCam 横条与 Mirage 夜光
+
+- 打开快速定位后，ReCam 横条保持显示，图钉高亮。再点图钉收起面板，保留坐标和搜索内容。收起面板不会触发移动，也不会中止已确认的缓降。关闭后横条恢复自动隐藏。
+- 快速定位改为在地球当前坐标系中一次放置原载具。远移时重新采样该机的地形碰撞位置，在多个物理帧核对实际位置，再显示“已到达”。搭配 Physics Range Extender 时，等待已有的地形对焦任务结束，移动期间暂缓新载具抢占焦点。
+- Mirage 的[地表夜光遮罩](docs/mirage.md)从建筑外沿向外覆盖 500 米，500 至 530 米逐渐恢复。ReCity 的窗灯和路灯保持原样。
+
+The ReCam strip stays visible while Position is open. Click the highlighted pin again to hide the panel without cancelling a confirmed descent. Quick Position now checks the original vessel against its Earth-relative destination after an origin shift. While settling, it prevents Physics Range Extender from switching to a newly loaded landed vessel. The optional Mirage night-light mask now reaches 500 m from each rendered building and fades out by 530 m.
+
+移动异常时可查看 [KSP.log 定位记录说明](docs/places.md)。本版已通过模拟位移、公开版 ReCam 1.0.5 和 Unity 2019.4.18f1 的独立检查，仍需在 KSP 中实飞验证。建议移动前保存游戏。
 
 ## 1.2.0 · 快速定位和地标更新
 
@@ -40,7 +50,7 @@ ReCity brings real-world cities to full-scale **Sol Earth** in KSP 1.12.5 on Win
 - **金茂大厦** 下段保持竖直，中高区两侧逐渐向内退让，观光层以上收进至外张金属翼板。新增折面玻璃、外挑护栏、检修架和尖顶球饰。见[立面与塔冠参考](docs/towers.md)。
 - **纽约** 重建帝国大厦和克莱斯勒大厦，新增圣帕特里克大教堂、华盛顿广场拱门、纽约公共图书馆施瓦茨曼大楼、古根海姆博物馆、无线电城音乐厅、西 53 街 53 号、Vessel、谢德艺术中心、纽约时报大厦和布鲁克菲尔德广场冬季花园。见[帝国大厦](docs/empire-state.md)、[克莱斯勒大厦](docs/chrysler.md)、[历史与文化建筑](docs/ny-culture.md)和[当代建筑](docs/ny-modern.md)。
 - **夜景** 普通楼宇以暖白与琥珀色为主，保留少量偏冷的办公照明和地标专属灯色。窗格、幕墙接缝和亮窗根据屏幕像素的覆盖范围合并，远处保留分区亮度，减少镜头平移时的摩尔纹。反射随灯光强度更新。
-- **Mirage 联动** 搭配[兼容着色器](docs/mirage.md)时，楼体及外侧 80 米内关闭 Mirage 地表夜光，80 至 110 米平滑恢复。地图视图、停用城市、地块卸载和建筑完全损毁后，原有地表灯光恢复。远处未覆盖的片区仍由 Mirage 显示。
+- **Mirage 联动** 搭配[兼容着色器](docs/mirage.md)时，楼体及外侧 500 米内关闭 Mirage 地表夜光，500 至 530 米平滑恢复。地图视图、停用城市、地块卸载和建筑完全损毁后，原有地表灯光恢复。远处未覆盖的片区仍由 Mirage 显示。
 
 ## 1.1.0 · 城市串流与场地编辑
 
@@ -214,7 +224,7 @@ Unity、Blender、Python、.NET SDK 仅用于制作或构建。玩家运行时�
 
 ## License · 许可
 
-Copyright © MangoTechKSP. Original ReCity code and shaders are distributed under [GNU AGPL v3.0](LICENSE) (AGPL-3.0-only), without warranty. The corresponding source for this release is [available on GitHub](https://github.com/MangoTechKSP/ReCity/tree/1.2.0). Third-party map data, models and libraries retain their own licenses. See the attributions below and the notices in `ReCityPhoto/Licenses` and `ReCityPhoto/CLIP-LICENSE.txt`. The NetKAN metadata alone is contributed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+Copyright © MangoTechKSP. Original ReCity code and shaders are distributed under [GNU AGPL v3.0](LICENSE) (AGPL-3.0-only), without warranty. The corresponding source for this release is [available on GitHub](https://github.com/MangoTechKSP/ReCity/tree/1.2.1). Third-party map data, models and libraries retain their own licenses. See the attributions below and the notices in `ReCityPhoto/Licenses` and `ReCityPhoto/CLIP-LICENSE.txt`. The NetKAN metadata alone is contributed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## 数据与署名
 

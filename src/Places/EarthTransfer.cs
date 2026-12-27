@@ -15,13 +15,24 @@ namespace ReCity
         }
         public Target Pending {get;private set;}
         public string Message {get;private set;}
-        Vessel arriving;
+        Target arriving;
+        double targetAsl;
+        Vector3 localCentre;
         float settle;
-        bool landing;
-        public bool Landing => landing && arriving;
-        public bool Busy => Pending!=null || arriving;
+        int samples,corrections;
+        bool landing,focusGuard;
+        public bool Landing => landing && arriving!=null && !focusGuard;
+        public bool Busy => Pending!=null || arriving!=null;
         public void ClearMessage(){if(!Busy)Message=null;}
-        public void Stop(){Pending=null;arriving=null;landing=false;Message=null;}
+        void ReleaseFocus(){
+            if(!focusGuard)return;
+            focusGuard=false;
+            TransferFocus.End();
+        }
+        public void Stop(){
+            ReleaseFocus();
+            Pending=null;arriving=null;landing=false;Message=null;
+        }
         public void Queue(Target target){Pending=target;Message="正在移动…";}
         internal static bool OnEarth(Vessel v) => v && v.mainBody && v.mainBody.pqsController &&
             v.mainBody==FlightGlobals.GetBodyByName("Earth");
@@ -111,8 +122,7 @@ namespace ReCity
             test.UpdateFromUT(ut);
             if(!((test.pos-radial.xzy).sqrMagnitude<1 && (test.vel-velocity.xzy).sqrMagnitude<1)){Message="移动失败，请查看 KSP.log";return;}
 
-            // Pack only for the origin change and rebuild the local transform in
-            // the new frame. Never switch to another loaded vessel by name or index.
+            // Only move the original active vessel, never a same-name neighbour.
             if(v.FindPartModuleImplementing<LaunchClamp>()!=null){Message="请先恢复正常飞行";return;}
             foreach(var part in v.parts)if(part && part.PermanentGroundContact){Message="请先恢复正常飞行";return;}
             // KSP cleans up airborne vessels packed in dense atmosphere. Refuse a
@@ -125,6 +135,8 @@ namespace ReCity
                 float pack=other.vesselRanges.GetSituationRanges(other.BestSituation).pack;
                 if((targetPoint-other.transform.position).sqrMagnitude>=pack*pack){Message="附近有飞行中的载具，暂不能远移";return;}
             }
+            if(!TransferFocus.Begin(v)){Message="请等待物理范围扩展完成";return;}
+            focusGuard=true;
             // Landed neighbours must be packed before a long floating-origin shift.
             for(int i=FlightGlobals.VesselsLoaded.Count-1;i>=0;i--)
             {
@@ -133,33 +145,92 @@ namespace ReCity
                 float pack=other.vesselRanges.GetSituationRanges(other.BestSituation).pack;
                 if((targetPoint-other.transform.position).sqrMagnitude>=pack*pack)other.GoOnRails();
             }
+            targetAsl=asl;
+            localCentre=v.localCoM;
+            corrections=0;
+            arriving=t;
+            landing=t.Descend;
+            Place(t,rot);
+            Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "[ReCity] Earth transfer requested id={0} {1:F6}, {2:F6}, {3:F1} m AGL ({4:F1} m ASL)",
+                v.persistentId,t.Lat,t.Lon,height,asl));
+        }
+
+        void Place(Target t,Quaternion rot)
+        {
+            Vessel v=t.Craft;
+            if(!Ready(v) || !OnEarth(v))throw new InvalidOperationException("Original vessel no longer active");
+            var body=v.mainBody;
             v.Landed=false;v.Splashed=false;
             v.SetLandedAt("",null,"");
             v.ResetGroundContact();
             v.situation=Vessel.Situations.FLYING;
-            try
+
+            // Stay in physical flight. A same-tick pack/unpack destroys wheel colliders
+            // before the vehicle controller can finish its update. Shift the frame first,
+            // then place the craft once, using coordinates in the NEW frame only.
+            Vector3d point=body.GetWorldSurfacePosition(t.Lat,t.Lon,targetAsl);
+            if(point.sqrMagnitude>250000)
             {
-                v.GoOnRails();
-                v.orbit.UpdateFromStateVectors(radial.xzy,velocity.xzy,body,ut);
-                v.orbitDriver.updateFromParameters();
-                FloatingOrigin.SetOffset(body.position+radial);
-                v.SetRotation(rot,false);
-                v.SetPosition(body.position+radial-(Vector3d)(rot*v.localCoM),true);
-                v.precalc.CalculatePhysicsStats();
-                OrbitPhysicsManager.CheckReferenceFrame();
+                FloatingOrigin.SetOffset(point);
                 FloatingOrigin.ResetTerrainShaderOffset();
-                v.IgnoreGForces(10);
-                v.IgnoreSpeed(10);
+                if(!Ready(v))throw new InvalidOperationException("Vessel changed during origin shift");
             }
-            finally
-            {
-                if(v && v.loaded && v.packed)v.GoOffRails();
-            }
-            if(!Ready(v))throw new InvalidOperationException("Vessel did not unpack");
+            point=body.GetWorldSurfacePosition(t.Lat,t.Lon,targetAsl);
+            if(!(point.sqrMagnitude<=250000))throw new InvalidOperationException("Origin did not follow transfer");
+            v.SetRotation(rot,false);
+            v.SetPosition(point-(Vector3d)(rot*localCentre),true);
+            TransferContacts.Reset(v);
+            UnityEngine.Physics.SyncTransforms();
+
+            // Seed the orbit without updateFromParameters(), which would write
+            // another transform. OrbitDriver fields use world XYZ, Orbit uses XZY.
+            Vector3d radial=point-body.position;
+            Vector3d velocity=Vector3d.Cross(body.angularVelocity,radial);
+            if(velocity.sqrMagnitude<.01)velocity=body.GetSurfaceNVector(0,t.Lon+90)*.1;
+            double ut=Planetarium.GetUniversalTime();
+            v.orbit.UpdateFromStateVectors(radial.xzy,velocity.xzy,body,ut);
+            v.orbit.UpdateFromUT(ut);
+            v.orbitDriver.pos=radial;
+            v.orbitDriver.vel=velocity;
+            v.precalc.preIntegrationVelocityOffset=Vector3d.zero;
+            v.precalc.postIntegrationVelocityCorrection=Vector3d.zero;
+            v.precalc.CalculatePhysicsStats();
+            OrbitPhysicsManager.CheckReferenceFrame();
             Rest(v);
-            arriving=v;settle=.24f;landing=t.Descend;
+            v.precalc.CalculatePhysicsStats();
+            v.UpdatePosVel();
+            v.IgnoreGForces(10);
+            v.IgnoreSpeed(10);
+            settle=.50f;samples=0;
+        }
+
+        // The requested coordinates are not an arrival receipt. Check the physical
+        // centre after KSP and other mods have had a chance to rebase the scene.
+        bool Settling(Vessel v)
+        {
+            if(settle<=0 && samples>=3)return false;
+            var t=arriving;
+            Vector3d expected=v.mainBody.GetWorldSurfacePosition(t.Lat,t.Lon,targetAsl);
+            double error=(v.CoMD-expected).magnitude;
+            if(!(error<=2.0))
+            {
+                Debug.LogWarning("[ReCity] Earth transfer position mismatch id="+v.persistentId+
+                    " error="+error+" m, actual ASL="+v.mainBody.GetAltitude(v.CoMD)+" m");
+                if(!(error>2.0) || double.IsInfinity(error) || corrections>=2 || Occupied(t,targetAsl))
+                    throw new InvalidOperationException("Destination could not be verified");
+                corrections++;
+                Place(t,Attitude(v,t));
+                return true;
+            }
+            Rest(v);
+            settle-=Time.fixedDeltaTime;
+            if(++samples<3 || settle>0)return true;
             Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "[ReCity] Earth transfer {0} to {1:F6}, {2:F6}, {3:F1} m AGL ({4:F1} m ASL)",v.persistentId,t.Lat,t.Lon,height,asl));
+                "[ReCity] Earth transfer verified id={0} {1:F6}, {2:F6}, actual ASL={3:F2} m, error={4:F2} m, corrections={5}",
+                v.persistentId,v.latitude,v.longitude,v.mainBody.GetAltitude(v.CoMD),error,corrections));
+            ReleaseFocus();
+            return false;
         }
 
         public void Physics(bool allowed)
@@ -174,14 +245,12 @@ namespace ReCity
                     Move(target);
                     return;
                 }
-                var v=arriving;
-                if(!Ready(v) || !OnEarth(v)){Stop();return;}
-                if(settle>0)
-                {
-                    settle-=Time.fixedDeltaTime;
-                    Rest(v);
-                    return;
+                var v=arriving.Craft;
+                if(!Ready(v) || !OnEarth(v)){
+                    Debug.LogWarning("[ReCity] Earth transfer interrupted, original vessel unavailable");
+                    Stop();Message="移动失败，请查看 KSP.log";return;
                 }
+                if(Settling(v))return;
                 if(landing && !v.LandedOrSplashed)
                 {
                     // Ramp down with terrain clearance. A touch on any wheel releases control.

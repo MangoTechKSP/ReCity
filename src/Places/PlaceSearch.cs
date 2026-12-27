@@ -53,7 +53,7 @@ namespace ReCity
                 string locale=lang=="en"||lang=="de"||lang=="fr"||lang=="it"?"&lang="+lang:"";
                 request=UnityWebRequest.Get("https://photon.komoot.io/api/?limit=12"+locale+"&q="+Uri.EscapeDataString(text));
                 request.timeout=10;request.redirectLimit=0;
-                request.SetRequestHeader("User-Agent","MangoTech-ReCity/1.2.0 (+https://github.com/MangoTechKSP/ReCity)");
+                request.SetRequestHeader("User-Agent","MangoTech-ReCity/1.2.1 (+https://github.com/MangoTechKSP/ReCity)");
                 request.SendWebRequest();
             }
             catch(Exception){Failed=true;Dispose();}

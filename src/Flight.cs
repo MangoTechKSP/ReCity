@@ -194,7 +194,13 @@ namespace ReCity
         }
         readonly BuildingContacts solids=new BuildingContacts();
         void FixedUpdate(){
-            if(transfer.Busy)transfer.Physics(MoveAllowed);
+            if(transfer.Busy){
+                // Do not use the departure district or its swept contacts at the destination.
+                bool placing=!transfer.Landing;
+                if(placing && solids.Count>0)solids.Clear();
+                transfer.Physics(MoveAllowed);
+                if(placing)return;
+            }
             if(!active || MapView.MapIsEnabled || TimeWarp.CurrentRate>4 || destruction==null){
                 if(solids.Count>0)solids.Clear();
                 return;

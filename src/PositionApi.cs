@@ -33,6 +33,8 @@ namespace ReCity {
             catch(Exception){return true;}
         }
         public static bool Open()=>instance && instance.OpenPosition();
+        // Hiding the window never cancels a confirmed transfer or its descent.
+        public static bool Close()=>instance && instance.HidePosition();
         public static bool IsOpen()=>instance && instance.ShowingPosition;
     }
     internal static class PositionText {

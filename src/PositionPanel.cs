@@ -33,6 +33,14 @@ namespace ReCity
             page=6;scroll=Vector2.zero;groundPick=false;languages=false;
             RangeLock(false);SetPanel(true);return true;
         }
+        internal bool HidePosition(){
+            if(!ShowingPosition)return false;
+            SetPanel(false);
+            ResetPositionPanel();
+            wasPosition=false;
+            ReleasePositionLock();
+            return true;
+        }
         internal bool ShowingPosition=>isActiveAndEnabled && panel && page==6 && !languages && !hidden && !MapView.MapIsEnabled;
         void PositionTick(){
             if(places.Busy)places.Tick();
@@ -45,9 +53,12 @@ namespace ReCity
             else InputLockManager.RemoveControlLock(PositionLock);
             positionLock=locked;
         }
-        void ClosePosition(){
+        void ReleasePositionLock(){
             if(positionLock)InputLockManager.RemoveControlLock(PositionLock);
-            positionLock=placeTyping=false;transfer.Stop();places.Dispose();
+            positionLock=placeTyping=false;
+        }
+        void ClosePosition(){
+            ReleasePositionLock();transfer.Stop();places.Dispose();
         }
         void ResetPositionPanel()
         {

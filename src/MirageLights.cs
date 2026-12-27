@@ -72,7 +72,7 @@ namespace ReCity {
                         Math.Abs(Math.Sin(phi))*maxCos*(1-Math.Cos(angle));
                     reach=Math.Max(reach,Grid.R*Math.Max(x,y));
                 }
-                // Two clear texels beyond the 110 m falloff keep bilinear samples
+                // Two clear texels beyond the 530 m falloff keep bilinear samples
                 // at the shader's outer clamp from creating a hard seam.
                 double side=2*(reach+LightFootprint.Outer);
                 metres=Math.Ceiling(side*512/508/256)*256;

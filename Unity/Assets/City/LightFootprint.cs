@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace ReCity {
     // Worker-owned R8 coverage. Pixel (0,0) is the southwest corner.
     public sealed class LightFootprint {
-        public const double Solid=80, Outer=110;
+        public const double Solid=500, Outer=530;
         // Zero denotes empty space. A seed has value one, its neighbours
         // store one plus their horizontal distance. The 4K case needs 32 MiB.
         const ushort Seed=1;
@@ -41,7 +41,7 @@ namespace ReCity {
             cosLat=Math.Cos(centreLat*Grid.Rad);
             // Padding keeps the blur continuous even for lots just outside
             // this texture. Bound scratch space for very small preview areas.
-            border=(int)Math.Min(512,Math.Ceiling(Outer/metres)+1);
+            border=(int)Math.Min(1536,Math.Ceiling(Outer/metres)+1);
             stride=checked(size+2*border);
             int n=checked(stride*stride);
             if(reuse.Distances==null || reuse.Distances.Length<n || reuse.Distances.Length/2>n)

@@ -59,11 +59,11 @@ namespace ReCity {
                 var g=area.G;
                 double lat=g.Lat,lon=g.Lon+(.5-3/g.Size)*360/Grid.N;
                 Activate(mask,areas,lat,lon);
-                var pixels=Render(lat,lon,512,-1);
+                var pixels=Render(lat,lon,1536,-1);
                 int row=256*512+256;
-                int near=pixels[row+77].r,edge=pixels[row+96].r,clear=pixels[row+117].r;
-                Debug.Log("NightAudit "+g.Id+" remote tiny lot 77/96/117 m = "+near+"/"+edge+"/"+clear);
-                Assert(near<=3 && edge>54 && edge<198 && clear>=251,"remote 80–110 m fade");
+                int near=pixels[row+162].r,edge=pixels[row+172].r,clear=pixels[row+183].r;
+                Debug.Log("NightAudit "+g.Id+" remote tiny lot 487.5/517.5/550.5 m = "+near+"/"+edge+"/"+clear);
+                Assert(near<=3 && edge>54 && edge<198 && clear>=251,"remote 500–530 m fade");
                 var other=areas[area==areas[0]?1:0].G;
                 Assert(Render(other.Lat,other.Lon,other.Size,-1).All(p=>p.r>251),"remote focus split");
             }
@@ -90,11 +90,11 @@ namespace ReCity {
                 foreach(var area in areas){
                     var g=area.G;
                     double lon=g.Lon+Math.Sign(g.X-origin.X)*(.5-2/g.Size)*360/Grid.N;
-                    var pixels=Render(g.Lat,lon,512,-1);
+                    var pixels=Render(g.Lat,lon,1536,-1);
                     int centre=256*512+256;
-                    Assert(pixels[centre].r<3 && pixels[centre+61].r<3 && pixels[centre-61].r<3,
+                    Assert(pixels[centre].r<3 && pixels[centre+150].r<3 && pixels[centre-150].r<3,
                         "full range building and solid perimeter");
-                    Assert(pixels[centre+135].r>251 && pixels[centre-135].r>251,"full range outer fade");
+                    Assert(pixels[centre+200].r>251 && pixels[centre-200].r>251,"full range outer fade");
                 }
                 Assert(Render(origin.Lat,origin.Lon,512,-1).All(p=>p.r>251),"wide scene open centre");
             }
@@ -115,14 +115,14 @@ namespace ReCity {
             }
             var mask=new MirageLights();
             Activate(mask,a,lat,lon);
-            var img=Render(lat,lon,4200,-1,key+"-map");
+            var img=Render(lat,lon,9000,-1,key+"-map");
             var dark=img.Count(p=>p.r<3);
             var lit=img.Count(p=>p.r>251);
             var edge=img.Length-dark-lit;
             Debug.Log("NightAudit "+key+" districts="+a.Count+" lots="+a.Sum(t=>t.Housing.All.Count)+" dark="+dark+" soft="+edge+" retained="+lit);
             Assert(dark>3000 && edge>1000 && lit>3000,"landscape");
             Assert(img[256*512+256].r<4,"building");
-            if(key=="JinMao")Assert(Render(31.24,121.488,60,-1).All(p=>p.r>251),"Huangpu");
+            if(key=="JinMao")Assert(Render(31.24,121.488,60,-1).All(p=>p.r<4),"Huangpu near buildings in the 500 m zone");
             if(key=="ESB"){
                 var bp=Render(40.75362,-73.98361,380,-1,"Bryant");
                 Debug.Log("Bryant park centre "+bp[256*512+256]);

@@ -71,7 +71,7 @@ nav{margin:0 0 14px;justify-content:space-between;flex-wrap:wrap}.toolbar{gap:6p
 footer,small{color:#adc0c8;font-size:13px;flex-wrap:wrap}footer{border-top:1px solid #304048}p{line-height:1.85;color:#c6d4d7;margin:10px 0}
 @media(max-width:770px){main{grid-template-columns:1fr}aside{white-space:nowrap;overflow:auto}aside h2{display:none}aside button{width:auto}header{flex-wrap:wrap}}
 </style>
-<header><b>ReCity <span>1.2.0</span>　世界地标巡览</b><div class="toolbar"><button id="day">日景</button><button id="night">夜景</button></div></header>
+<header><b>ReCity <span>1.2.1</span>　世界地标巡览</b><div class="toolbar"><button id="day">日景</button><button id="night">夜景</button></div></header>
 <main><aside></aside><article>
 <nav><h1></h1><div class="toolbar"><button id="prev" aria-label="上一处">←</button><small id="count"></small><button id="next" aria-label="下一处">→</button></div></nav>
 <a id="zoom" target="_blank" rel="noopener"><img alt=""><img id="old" alt="上一版" hidden><span id="line" hidden></span></a>
