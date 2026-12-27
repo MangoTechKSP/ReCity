@@ -11,8 +11,9 @@ Shader "ReCity/Probe" {
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "Facade.cginc"
             sampler2D _Missing;
-            float _HasDamage, _Side, _Night;
+            float _HasDamage, _Side, _Night, _Intensity;
             struct data {
                 float4 pos:SV_POSITION;
                 float4 uv:TEXCOORD0;
@@ -48,12 +49,16 @@ Shader "ReCity/Probe" {
             half4 frag(data i):SV_Target {
                 half3 rgb=i.tint.rgb;
                 float2 cell=i.uv.xy/float2(2.6,3.6);
-                float2 edge=abs(frac(cell)-.5);
+                float2 fw=fwidth(cell);
                 float lit=step(.64,frac(dot(floor(cell),float2(.2314,.7431))+i.uv.w*.73));
-                float win=step(max(edge.x,edge.y),.365);
-                float fade=saturate(max(fwidth(cell.x),fwidth(cell.y))*.65);
-                float light=i.uv.z==5?1:(i.uv.z>0 && i.uv.z<=4?lerp(lit*win,.2,fade):0);
-                rgb=lerp(rgb*(1-.31*win),rgb*.135+float3(1,.72,.43)*light*.87,_Night);
+                float win=rcStripe(cell.x-.5,.73,fw.x)*rcStripe(cell.y-.5,.73,fw.y);
+                float fade=rcDistant(fw);
+                float kind=round(i.uv.z);
+                float3 light=0;
+                if(kind==5 || kind==31)light=i.tint.rgb;
+                else if((kind>0 && kind<=4)||kind==25||kind==28)light=float3(1,.71,.43)*win*lerp(lit,.36,fade);
+                else if(kind==29 || kind==30)light=float3(1,.88,.68)*(kind==29?.41:.79);
+                rgb=lerp(rgb*(1-.31*win),rgb*.135+light*.87*_Intensity,_Night);
                 #ifndef UNITY_COLORSPACE_GAMMA
                     rgb=GammaToLinearSpace(rgb);
                 #endif

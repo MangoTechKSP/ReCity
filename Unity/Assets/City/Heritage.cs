@@ -8,7 +8,8 @@ namespace ReCity
             switch(l.Id) {
                 case "White": WhiteHouse();break;
                 case "Khufu":case "Khafre":case "Menkaure": Pyramid();break;
-                case "ESB":case "Chrysler": Deco();break;
+                case "ESB": EmpireState();break;
+                case "Chrysler": Deco();break;
                 case "WTC": FreedomTower();break;
                 case "VAB": Hangar();break;
                 case "Obelisk":
@@ -87,30 +88,7 @@ namespace ReCity
             }
         }
         void Deco() {
-            if(l.Id=="Chrysler") {
-                Box(54,56,-5,43,Pale,1);Box(46,43,43,82,White,2);Box(34,34,82,213,Pale,2);
-                for(int i=0;i<7;i++){
-                    float w=35-4*i,y=213+i*9;
-                    Loft(Rect(w,w,y),Rect(w-4,w-4,y+10),Steel,2);
-                    for(int s=0;s<4;s++)for(int j=0;j<12;j++) {
-                        float a=j*Mathf.PI/12,b=(j+1)*Mathf.PI/12;
-                        Beam(Rotate(V(w*.5f*Mathf.Cos(a),y+w*.49f*Mathf.Sin(a),w*.5f),s*1.5708f),
-                            Rotate(V(w*.5f*Mathf.Cos(b),y+w*.49f*Mathf.Sin(b),w*.5f),s*1.5708f),.48f,White,5);
-                    }
-                }
-                Spire(275,319,2.2f);return;
-            }
-            float h=-4;
-            float[] widths={111,88,72,56,47,40,34,26,18};
-            float[] levels={22,43,68,88,274,301,320,342,351};
-            for(int i=0;i<levels.Length;i++){
-                float w=widths[i],d=Mathf.Min(55,w*.82f);
-                Box(w,d,h,levels[i],0xb9b19e,2);
-                for(int side=-1;side<=1;side+=2)
-                    for(int j=-2;j<=2;j++) Box(1.2f,1.1f,h,levels[i],Pale,i>=5?5:0,j*w/5,side*d/2);
-                h=levels[i];
-            }
-            Drum(12,7,4,351,381,White,5);Spire(381,443.2f,2);
+            ChryslerTower();
         }
         void Hangar() {
             Box(158,135,-4,160,0xc5c6c3);

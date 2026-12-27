@@ -136,7 +136,7 @@ class Probe {
         var ui=File.ReadAllLines(Path.Combine(args[2],"UI.tsv"));
         var states=File.ReadAllLines(Path.Combine(args[2],"Status.tsv"));
         var names=File.ReadAllLines(Path.Combine(args[2],"Names.tsv"));
-        if(ui.Length<174 || states.Length<39 || names.Length<153 || langs.Length!=10)throw new Exception("Localization incomplete");
+        if(ui.Length<174 || states.Length<39 || names.Length<163 || langs.Length!=10)throw new Exception("Localization incomplete");
         for(int i=0;i<langs.Length;i++){
             load.Invoke(null,new object[]{args[2],langs[i]});
             foreach(string row in ui.Concat(states)){

@@ -12,7 +12,7 @@ namespace ReCity {
         readonly CommandBuffer cmd=new CommandBuffer{name="ReCity street reflection"};
         RenderTexture visible,work;
         int face;
-        float night;
+        float night,intensity,lastIntensity=-1;
         Vector3 eye;
         float lastNight=-2,next;
         public bool Busy=>face!=0;
@@ -34,10 +34,11 @@ namespace ReCity {
         public bool Begin(Vector3 anchor,float dark,float time,bool changed){
             if(!probe)return false;
             if(face==0){
-                if(time<next || (!changed && visible && visible.IsCreated() && Math.Abs(dark-lastNight)<.12f))return false;
+                float gain=city.GetFloat("_Intensity");
+                if(time<next || (!changed && visible && visible.IsCreated() && Math.Abs(dark-lastNight)<.12f && Math.Abs(gain-lastIntensity)<.01f))return false;
                 if(!work)work=Cube();
                 if(!work.IsCreated())work.Create();
-                night=dark;eye=anchor;
+                night=dark;intensity=gain;eye=anchor;
             }
             cmd.Clear();cmd.SetRenderTarget(work,0,(CubemapFace)face);
             cmd.ClearRenderTarget(true,true,Color.clear);
@@ -50,7 +51,7 @@ namespace ReCity {
             if(bounds.SqrDistance(-offset)>1900f*1900f)return;
             var d=bounds.center+offset;
             if((face%2==0?d[face/2]:-d[face/2])+bounds.extents[face/2]<38)return;
-            props.Clear();props.SetFloat("_Side",face);props.SetFloat("_Night",night);
+            props.Clear();props.SetFloat("_Side",face);props.SetFloat("_Night",night);props.SetFloat("_Intensity",intensity);
             if(hidden){props.SetTexture("_Missing",hidden);props.SetFloat("_HasDamage",1);}
             cmd.DrawMesh(mesh,Matrix4x4.Translate(offset),probe,0,0,props);
         }
@@ -59,7 +60,7 @@ namespace ReCity {
             if(++face!=6)return false;
             work.GenerateMips();
             var old=visible;visible=work;work=old;face=0;
-            lastNight=night;next=now+1.35f;
+            lastNight=night;lastIntensity=intensity;next=now+1.35f;
             Bind(visible);return true;
         }
         public void Stop(){

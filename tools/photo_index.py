@@ -15,7 +15,7 @@ DEST=ROOT/'PhotoTool'
 MODELS=DEST/'Models'
 TEXT="""Shanghai|Shanghai Tower, Pudong, Shanghai, China|twisting cylindrical glass skyscraper next to the bottle opener tower in Lujiazui
 SWFC|Shanghai World Financial Center, Shanghai, China|tall trapezoid opening at the top of a glass skyscraper, the bottle opener building
-JinMao|Jin Mao Tower, Shanghai, China|tiered pagoda shaped silver skyscraper in Pudong, Lujiazui
+JinMao|Jin Mao Tower, Shanghai, China|silver skyscraper in Pudong with a straight lower shaft, fluted glass sides, short upper setbacks and a steel spire
 Pearl|Oriental Pearl TV Tower, Shanghai, China|the tall communications tower with two big red spheres on the Huangpu River
 Shard|The Shard, London, England|a pointed triangular glass skyscraper with a spiky crown near London Bridge
 Clock|Big Ben and the Elizabeth Tower, London, England|clock tower of the Palace of Westminster on the river Thames
@@ -164,7 +164,17 @@ Tikal|Temple I at Tikal, Guatemala|steep jungle Mayan pyramid with a tall stone 
 Tongariki|Ahu Tongariki, Rapa Nui, Chile|a row of fifteen tall dark moai stone statues on a low coastal platform
 Exhibition|Royal Exhibition Building in Melbourne, Australia|cream exhibition palace with a prominent dark dome and arched entrances in a park
 Beehive|Beehive parliament building in Wellington, New Zealand|a round inverted conical office building with horizontal layers at Parliament
-CapitalGate|Capital Gate, Abu Dhabi, UAE|a curving leaning blue glazed tower wrapped in diagonal steel grid"""
+CapitalGate|Capital Gate, Abu Dhabi, UAE|a curving leaning blue glazed tower wrapped in diagonal steel grid
+Verre|53 West 53, Tower Verre by Jean Nouvel, New York City|tall tapering dark glass tower above MoMA with irregular diagonal bronze beams and angled peaks
+Vessel|Vessel in Hudson Yards, New York City|copper honeycomb of open stairs and glass balconies shaped like a widening basket
+Shed|The Shed at Hudson Yards, New York City|a white rolling arts venue with a quilted inflated facade of slanted diamonds on giant wheels
+NYTimes|The New York Times Building, Eighth Avenue, Manhattan|silver office tower with pale ceramic sun screens projecting past the roof and a tall central mast
+WinterGarden|Winter Garden Atrium, Brookfield Place, New York City|a semicircular glass barrel vault with palm trees inside facing the marina at Battery Park City
+StPatrickNY|St. Patrick's Cathedral, Fifth Avenue, Manhattan, New York|two tall white Gothic spires flanking a rose window and three pointed arch entrances in Midtown
+WashingtonArch|Washington Square Arch, Greenwich Village, New York|single marble triumphal arch with two figures facing Fifth Avenue at Washington Square Park
+NYLibrary|New York Public Library, Stephen A. Schwarzman Building, New York|stone lions guarding broad steps beneath three vaulted arches and paired columns beside Bryant Park
+GuggenheimNY|Solomon R. Guggenheim Museum, Fifth Avenue, New York|Frank Lloyd Wright's white spiral museum widening toward the glass skylight on Museum Mile
+RadioCity|Radio City Music Hall, Rockefeller Center, New York|red Radio City letters over a blue wraparound marquee below a limestone Art Deco office tower on Sixth Avenue"""
 NEGATIVE="""a cat or dog
 a photo of a person
 a portrait, selfie or group photo
@@ -187,7 +197,7 @@ def parse():
     items=[line.split('|') for line in TEXT.splitlines()]
     names=[i[0] for i in items]
     wanted={'WTCClassic','BrooklynBridge'}
-    for path,cls in [('Landmarks','Mark'),('NYMidtown','Mark'),('NYHarbor','Mark'),('TradePlaza','Mark'),('EuropeSet','Mark'),('AsiaSet','Mark'),('AmericasSet','Mark'),('GulfSet','Mark'),('AncientSet','Mark'),('OrientSet','Mark'),('PacificSet','Mark'),('Cascades','FallSite')]:
+    for path,cls in [('Landmarks','Mark'),('NYMidtown','Mark'),('NYHarbor','Mark'),('TradePlaza','Mark'),('EuropeSet','Mark'),('AsiaSet','Mark'),('AmericasSet','Mark'),('GulfSet','Mark'),('AncientSet','Mark'),('OrientSet','Mark'),('PacificSet','Mark'),('NYModernSet','Mark'),('NYCultureSet','Mark'),('Cascades','FallSite')]:
         f=ROOT/'Unity'/'Assets'/'City'/(path+'.cs')
         wanted.update(re.findall(r'new '+cls+r'\("([^"]+)"',f.read_text(encoding='utf-8-sig')))
     assert len(set(names))==len(names) and set(names)==wanted,(wanted-set(names),set(names)-wanted)

@@ -19,6 +19,7 @@ Shader "ReCity/Glass" {
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
+            #include "Facade.cginc"
             struct interpolated {
                 float4 pos:SV_POSITION;
                 float3 normal:TEXCOORD0;
@@ -53,7 +54,7 @@ Shader "ReCity/Glass" {
                     float4 sampleCity=texCUBE(_District,R);
                     sky=lerp(sky,sampleCity.rgb,saturate(sampleCity.a*1.15)*.94);
                 }
-                float joint=1-smoothstep(.002,.008,abs(frac(i.uv.x/3+.5)-.5));
+                float joint=rcStripe(i.uv.x/3,.010,fwidth(i.uv.x/3));
                 fixed4 color=fixed4((sky*.91+i.tint.rgb*.09*lerp(1,.12,_Night))*lerp(.76,1.11,fresnel),saturate(.38+.61*fresnel+joint*.12));
                 UNITY_APPLY_FOG(i.fogCoord,color);
                 return color;

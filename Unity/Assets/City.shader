@@ -30,6 +30,7 @@ Shader "ReCity/City"
         #pragma instancing_options assumeuniformscaling
         #include "UnityCG.cginc"
         #include "Snow.cginc"
+        #include "Facade.cginc"
         struct Input {
             float4 tint : COLOR;
             float4 coords;
@@ -123,6 +124,44 @@ Shader "ReCity/City"
             float edgeF=pow(1-saturate(abs(dot(N,V))),4);
             float3 R=mul((float3x3)unity_WorldToObject,reflect(-V,N));
             float2 env=float2(atan2(R.x,R.z)*.159155+.5,asin(clamp(R.y,-.999,.999))*.31831+.5);
+            if(kind==28 || kind==29 || kind==30) {
+                // Jin Mao. Keep the steel brise-soleil independent of the office
+                // glass. Each horizontal louvre integrates to a stable area.
+                float3 sky=reflected(R,env,.56);
+                if(kind==28){
+                    float upper=smoothstep(339,352,p.y);
+                    float2 bay=p/float2(1.46,3.99);
+                    float2 fw=fwidth(bay);
+                    float rails=rcStripe(bay.y*4,.132,fw.y*4);
+                    float piers=rcStripe(bay.x,.142,fw.x);
+                    float floorBar=rcStripe(bay.y,.104,fw.y);
+                    float frame=1-(1-piers)*(1-rails)*(1-floorBar);
+                    float3 trim=lerp(float3(.62,.65,.68),float3(.87,.86,.79),max(upper,piers));
+                    float shade=noise21(floor(bay)+11);
+                    float fade=rcDistant(fw);
+                    float lit=lerp(step(.762,shade),.238,fade);
+                    float3 interior=base*lerp(.58+.14*shade,.65,fade);
+                    o.Albedo=lerp(interior,trim,frame);
+                    o.Emission=sky*(.35+edgeF*.38)*(1-.57*frame);
+                    o.Emission+=night*(float3(1,.79,.51)*lit*.53*(1-frame)+
+                        float3(1,.88,.68)*frame*(.11+upper*1.15));
+                    o.Metallic=.32;o.Smoothness=.58;
+                } else {
+                    float joint=rcStripe(p.y/(kind==29?.94:1.28),.07,fwidth(p.y)/(kind==29?.94:1.28));
+                    o.Albedo=base*(1-.57*joint);
+                    o.Emission=sky*.23+night*float3(1,.89,.71)*(kind==29?.41:.79)*(1-.72*joint);
+                    o.Metallic=.48;o.Smoothness=.63;
+                }
+                return;
+            }
+            if(kind==31){
+                // Limestone floodlighting on the upper Empire State setbacks.
+                float directional=.68+.19*N.y+.13*abs(dot(N,float3(.72,0,.69)));
+                float veins=rcStripe(p.y/.81,.04,fwidth(p.y)/.81);
+                o.Emission=base*night*directional*(1-.13*veins);
+                o.Smoothness=.34;
+                return;
+            }
             if(kind==27) {
                 float3 look=mul((float3x3)unity_WorldToObject,V);
                 float2 ray=float2(-.872*look.x+.489*look.z,.489*look.x+.872*look.z)/max(.02,look.y);
@@ -141,16 +180,14 @@ Shader "ReCity/City"
             }
             if(kind==25 || kind==26) {
                 float2 bay=p/float2(1.06,3.68);
-                float fw=fwidth(bay.x);
-                float x=abs(frac(bay.x)-.5);
-                float rib=smoothstep(.26-min(.24,fw),.31+min(.24,fw),x);
-                rib=lerp(rib,.43,smoothstep(.32,1,fw));
-                float ledge=smoothstep(.35,.47,abs(frac(bay.y)-.5));
+                float2 fw=fwidth(bay);
+                float rib=rcStripe(bay.x,.43,fw.x);
+                float ledge=rcStripe(bay.y,.18,fw.y);
                 float pane=(1-rib)*(1-.63*ledge);
                 float lit=step(.59,noise21(floor(bay/float2(4,1))+seed));
                 o.Albedo=kind==25?lerp(base*.87,float3(.15,.2,.24),pane):base*(.67+.72*rib);
                 o.Emission=reflected(R,env,.85)*.26*pane+
-                    (kind==25?night*pane*lerp(lit,.34,smoothstep(.27,1,fw)):0)*float3(.92,.75,.54);
+                    (kind==25?night*pane*lerp(lit,.41,rcDistant(fw/float2(4,1))):0)*float3(.96,.74,.47);
                 o.Smoothness=.37+pane*.21;
                 return;
             }
@@ -161,18 +198,13 @@ Shader "ReCity/City"
                 seed=round(seed);
                 bool glass=kind>=3;
                 float2 cell=p/float2(kind==1?2.9:kind==2?2.55:1.65,glass?3.9:3.25);
-                float2 f=abs(frac(cell)-.5);
-                float2 aa=min(.24,fwidth(cell)*.52+.001);
-                float2 opening=glass?float2(.471,kind==4?.342:.454):float2(kind==1?.273:.32,.323);
-                float2 win=1-smoothstep(opening-aa,opening+aa,f);
-                float pane=win.x*win.y;
-                float detail=1-smoothstep(.06,.24,max(aa.x,aa.y));
-                float mullion=1-smoothstep(.009,.024,f.x);
-                pane*=1-.74*mullion*detail;
+                float2 fw=fwidth(cell);
+                float2 span=glass?float2(.942,kind==4?.684:.908):float2(kind==1?.546:.64,.646);
+                float win=rcStripe(cell.x-.5,span.x,fw.x)-.74*rcStripe(cell.x-.5,.033,fw.x);
+                float pane=saturate(win)*rcStripe(cell.y-.5,span.y,fw.y);
                 float2 idx=floor(cell);
-                float h=noise21(idx+seed), row=noise21(float2(seed,idx.y));
-                float farBlend=smoothstep(.28,1.25,max(fwidth(cell.x),fwidth(cell.y)));
-                pane=lerp(pane,opening.x*opening.y*4,farBlend);
+                float farBlend=rcDistant(fw);
+                float h=noise21(idx+seed), row=lerp(noise21(float2(seed,idx.y)),.5,rcDistant(fw.yy));
                 float2 distort=(frac(cell)-.5)*.006+(float2(h,row)-.5)*.004;
                 float3 reflection=reflected(R+float3(distort.x,distort.y,0)*(1-farBlend),env+distort*(1-farBlend),glass?.35:1.1);
                 float2 facade;
@@ -193,9 +225,14 @@ Shader "ReCity/City"
                 o.Smoothness=lerp(.18,.68,pane);
                 float office=noise21(floor(idx/float2(4,1))+seed);
                 float lit=step(glass?.54:.68,h*.45+office*.55+row*.12)*step(.12,row);
-                float3 lamp=lerp(float3(1,.63,.31),float3(.65,.83,1),smoothstep(.26,.8,frac(row*.55+seed*.075)));
-                float shade=1-.32*step(frac(cell.y),h*.6);
-                o.Emission+=lamp*night*pane*lerp(lit*shade*(.46+.59*row),glass?.23:.14,farBlend);
+                // Warm homes, mixed warm offices and a few cooler suites. Blend
+                // unresolved occupancy separately from the geometric coverage.
+                float suite=frac(.47*row+.53*office+seed*.075);
+                float3 lamp=lerp(float3(1,.59,.285),float3(1,.84,.63),glass?suite:suite*.7);
+                lamp=lerp(lamp,float3(.88,.93,1),smoothstep(.86,.95,suite)*(glass?1:.22));
+                float shade=.68+.32*smoothstep(h*.6-.5*fw.y-.001,h*.6+.5*fw.y+.001,frac(cell.y));
+                float3 distant=glass?float3(.292,.215,.144):float3(.132,.09,.052);
+                o.Emission+=night*pane*lerp(lamp*lit*shade*(.46+.59*row),distant,farBlend);
                 o.Occlusion=lerp(.54,1,smoothstep(-.4,6,p.y));
             } else if(kind==5) {
                 o.Emission=base*night*1.42;o.Smoothness=.45;
@@ -203,18 +240,22 @@ Shader "ReCity/City"
                 o.Albedo=ATLAS(_Roof,i.local.xz/26).rgb*(base*1.7+.16);
             } else if(kind==7) {
                 float x=abs(p.x-.5);
-                float edge=smoothstep(.427,.45,x);
-                float stripe=1-smoothstep(.006,.014,abs(x-.41));
-                float dash=(1-smoothstep(.006,.013,abs(frac(p.x*max(1,seed)+.5)-.5)/max(1,seed)))*step(.6,frac(p.y/7));
-                float clear=1-smoothstep(.025,.16,fwidth(p.x));
+                float2 fw=fwidth(p);
+                float e=.012+.5*fw.x;
+                float edge=smoothstep(.439-e,.439+e,x);
+                float stripe=rcStripe(x-.41,.02,fw.x);
+                float lanes=max(1,round(seed));
+                float dash=rcStripe(p.x*lanes,min(.019*lanes,.35),fw.x*lanes)*rcStripe(p.y/7-.8,.4,fw.y/7);
+                float clear=1-smoothstep(.08,.42,fw.x);
                 float grain=ATLAS(_Roof,float2(p.x*.23,p.y*.025)).r;
                 o.Albedo=lerp(base*(.6+grain*.82),float3(.51,.49,.44),edge*.6);
                 if(seed>0)o.Albedo=lerp(o.Albedo,float3(.85,.83,.72),clear*max(stripe,dash));
-                o.Emission=night*half3(1,.73,.43)*i.tint.a*(.08+.65*o.Albedo)*(.48+.52*saturate(4*p.x*(1-p.x)));
+                o.Emission=night*half3(1,.665,.345)*i.tint.a*(.08+.65*o.Albedo)*(.48+.52*saturate(4*p.x*(1-p.x)));
             } else if(kind==8) {
                 float2 block=p/float2(1.6,.74);
+                float distant=rcDistant(fwidth(block));
                 block.x+=floor(block.y)*.5;
-                o.Albedo*=.88+.12*noise21(floor(block));
+                o.Albedo*=.88+.12*lerp(noise21(floor(block)),.5,distant);
                 o.Emission=night*base*.19;
             } else if(kind==9) {
                 o.Albedo*=.48;o.Smoothness=.72;
@@ -225,17 +266,19 @@ Shader "ReCity/City"
                 o.Emission=leaf.rgb*base*.21*(1-_Night);
             } else if(kind==15) {
                 float2 stone=p*float2(.7,1.6);
+                float2 fw=fwidth(stone);
                 stone.x+=.5*fmod(floor(stone.y),2);
-                float joint=step(min(frac(stone.x),frac(stone.y)),.018);
-                o.Albedo=base*(.97+.05*noise21(floor(stone))-.14*joint*(1-smoothstep(.1,.5,fwidth(stone.x))));
+                float joint=rcJoint(stone,fw,.018);
+                o.Albedo=base*(.97+.05*lerp(noise21(floor(stone)),.5,rcDistant(fw))-.14*lerp(joint,.036,rcDistant(fw.yy)));
             } else if(kind==16 || kind==18) {
                 float2 panel=p/(kind==16?float2(1.08,1.84):float2(2.1,3.4));
-                float strip=1-smoothstep(.008,.019,min(frac(panel.x),frac(panel.y)));
-                o.Albedo=lerp(base,float3(.65,.68,.72),strip*.67*(1-smoothstep(.1,.7,fwidth(panel.x))));
+                float strip=rcJoint(panel,fwidth(panel),.014);
+                o.Albedo=lerp(base,float3(.65,.68,.72),strip*.67);
                 o.Emission=reflected(R,env,.45)*(kind==16?.17:.47);
                 o.Metallic=.36;o.Smoothness=.63;
             } else if(kind==17) {
-                o.Albedo=base*(.88+.11*noise21(floor(p*float2(9,.3))));
+                float2 grooves=p*float2(9,.3);
+                o.Albedo=base*(.88+.11*lerp(noise21(floor(grooves)),.5,rcDistant(fwidth(grooves))));
             } else if(kind==19) {
                 o.Albedo=ATLAS(_Lawn,i.local.xz/23).rgb*base;
             } else if(kind>=11) {

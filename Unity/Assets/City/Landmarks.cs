@@ -13,8 +13,9 @@ namespace ReCity
         }
         public bool ModernPlaza=>Id=="WTC" || Id=="Oculus" || Id=="WTC3" || Id=="WTC4" || Id=="WTC7";
         public bool Contains(Vector2 p) {
-            if(Id=="BrooklynBridge" || Id=="Oculus") {
+            if(Id=="BrooklynBridge" || Id=="Oculus" || Id=="ESB") {
                 float a=p.x*Mathf.Cos(Angle)+p.y*Mathf.Sin(Angle),b=-p.x*Mathf.Sin(Angle)+p.y*Mathf.Cos(Angle);
+                if(Id=="ESB")return Math.Abs(a)<65 && Math.Abs(b)<29.5f;
                 return Id=="BrooklynBridge"?Math.Abs(a)<529 && Math.Abs(b)<18:a*a/3249+b*b/400<1;
             }
             if(Id=="Sands")return Math.Abs(p.x*Mathf.Sin(Angle)-p.y*Mathf.Cos(Angle))<45 && p.magnitude<Radius;
@@ -26,15 +27,17 @@ namespace ReCity
     {
         public static readonly Mark[] All;
         public static bool UsesReducedMeshBudget(Mark mark) {
-            return mark.Id=="Burj" || Array.IndexOf(EuropeSet,mark)>=0 || Array.IndexOf(AsiaSet,mark)>=0
+            return mark.Id=="JinMao" || mark.Id=="Burj" || Array.IndexOf(EuropeSet,mark)>=0 || Array.IndexOf(AsiaSet,mark)>=0
                 || Array.IndexOf(AmericasSet,mark)>=0 || Array.IndexOf(GulfSet,mark)>=0
-                || Array.IndexOf(AncientSet,mark)>=0 || Array.IndexOf(OrientSet,mark)>=0 || Array.IndexOf(PacificSet,mark)>=0;
+                || Array.IndexOf(AncientSet,mark)>=0 || Array.IndexOf(OrientSet,mark)>=0 || Array.IndexOf(PacificSet,mark)>=0
+                || Array.IndexOf(NYModernSet,mark)>=0 || Array.IndexOf(NYCultureSet,mark)>=0;
         }
         static Landmark(){
             var sites=new System.Collections.Generic.List<Mark>(Core);
             sites.AddRange(Midtown);sites.AddRange(Harbor);sites.AddRange(TradePlaza);sites.Add(Brooklyn);
             sites.AddRange(EuropeSet);sites.AddRange(AsiaSet);sites.AddRange(AmericasSet);sites.AddRange(GulfSet);
             sites.AddRange(AncientSet);sites.AddRange(OrientSet);sites.AddRange(PacificSet);
+            sites.AddRange(NYModernSet);sites.AddRange(NYCultureSet);
             All=sites.ToArray();
         }
         static readonly Mark[] Core={
@@ -111,7 +114,8 @@ namespace ReCity
         public void Build() {
             if(TradeModel(m,origin,l,far) || MidtownModel(m,origin,l,far) || HarborModel(m,origin,l,far,glass))return;
             m.Seed=(int)(l.Lat*1000);
-            if(BuildEurope() || BuildAsia() || BuildAmericas() || BuildGulf() || BuildAncient() || BuildOrient() || BuildPacific())return;
+            if(BuildEurope() || BuildAsia() || BuildAmericas() || BuildGulf() || BuildAncient() || BuildOrient() || BuildPacific()
+               || BuildNYModern() || BuildNYCulture())return;
             if(l==Brooklyn){BrooklynBridge();return;}
             switch(l.Id) {
                 case "Apple": Campus();break;

@@ -39,6 +39,8 @@ namespace ReCity
         ReCamLink lens;
         bool traffic=true,direct=true,aimed,lite;
         VegetationBridge bridge;
+        MirageLights cityLights;
+        double coverageLat,coverageLon;
         Source source;
         CelestialBody earth;
         Rect rect=new Rect(36,84,618,542);
@@ -111,13 +113,20 @@ namespace ReCity
                 wildlife=new Wildlife(fleet);
                 bridge=new VegetationBridge(bundle.LoadAllAssets<ComputeShader>().FirstOrDefault(),areas){Mode=mode};
                 GameEvents.onHideUI.Add(Hide);GameEvents.onShowUI.Add(Unhide);
+                if(AssemblyLoader.loadedAssemblies.Any(a=>string.Equals(a.name,"Mirage",StringComparison.OrdinalIgnoreCase))
+                    && SystemInfo.SupportsTextureFormat(TextureFormat.R8)){
+                    cityLights=new MirageLights();
+                    Debug.Log("[ReCity] Mirage found, providing building coverage for compatible night shaders.");
+                }
                 StartToolbar();
                 Debug.Log("[ReCity] Sol Earth ready | Alt+Y | OSMRoads="+osm+" | network="+online+" | mode="+mode);
             } catch(Exception e) {Debug.LogError("[ReCity] Could not start: "+e);enabled=false;}
         }
         void Hide(){hidden=true;}
         void Unhide(){hidden=false;}
+        void OnDisable(){cityLights?.Clear();}
         void OnDestroy() {
+            cityLights?.Dispose();
             solids.Clear();
             StopToolbar();
             GameEvents.onHideUI.Remove(Hide);GameEvents.onShowUI.Remove(Unhide);
@@ -246,6 +255,7 @@ namespace ReCity
             falls.Draw(earth,view,active && render && waterfalls,lite,light);
             cloudMirror.Tick(render?FlightCamera.fetch.mainCamera:null,areas.Count==0?Quaternion.identity:areas[0].Root.transform.rotation,
                 active && render && reflections && !lite && areas.Count!=0,light);
+            cityLights?.Tick(areas,active && render && show,blocks,coverageLat,coverageLon);
             if(!active){Reflect(false,light);return;}
             destruction.Animate(FlightDriver.Pause?0:Time.deltaTime,light);
             bool moving=render && roads && traffic && SystemInfo.supportsInstancing && TimeWarp.CurrentRate<=4 && view.Near(view.Focus,1450);
@@ -320,6 +330,7 @@ namespace ReCity
                     if(!aimed){lat=cameraLat;lon=cameraLon;}
                 }
             }
+            coverageLat=lat;coverageLon=lon;
             var region=new BuildingRange(lat,lon,buildingRange);
             var cameraRegion=aimed?new BuildingRange(cameraLat,cameraLon,buildingRange):region;
             effectiveRange=region.Radius;

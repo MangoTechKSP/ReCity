@@ -82,7 +82,7 @@ namespace ReCity
         static byte[] Download(string url,CancellationToken cancel) {
             cancel.ThrowIfCancellationRequested();
             var req=(HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent="ReCity-KSP/1.1.0";req.Timeout=12000;req.ReadWriteTimeout=12000;
+            req.UserAgent="ReCity-KSP/1.1.1";req.Timeout=12000;req.ReadWriteTimeout=12000;
             req.AllowAutoRedirect=false;req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
             using(cancel.Register(()=>ThreadPool.QueueUserWorkItem(_=>req.Abort())))
             using(var response=(HttpWebResponse)req.GetResponse())

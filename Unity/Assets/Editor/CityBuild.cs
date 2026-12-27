@@ -157,7 +157,7 @@ public static class CityBuild
     }
     static Material glass,sky,leaf;
     static Shader probeShader;
-    static void Preview(Material mat,string id,Vector3 eye,Vector3 focus,string suffix="") {
+    static void Preview(Material mat,string id,Vector3 eye,Vector3 focus,string suffix="",float near=1,Vector3? sunlight=null) {
         var mark=id=="WTCClassic"?Classic.Towers[0]:Landmark.All.First(l=>l.Id==id);
         var pivot=new GameObject("Test");
         var g=new Grid((int)Grid.TileX(mark.Lon),(int)Grid.TileY(mark.Lat));
@@ -207,9 +207,11 @@ public static class CityBuild
         }
         var cam=new GameObject("Camera",typeof(Camera)).GetComponent<Camera>();
         cam.transform.position=eye;cam.transform.LookAt(focus);cam.fieldOfView=47;
-        cam.nearClipPlane=1;cam.farClipPlane=8200;cam.clearFlags=CameraClearFlags.SolidColor;
+        // Tight street views can exclude foreground blocks in the preview.
+        // Runtime flight camera settings are never modified.
+        cam.nearClipPlane=near;cam.farClipPlane=8200;cam.clearFlags=CameraClearFlags.SolidColor;
         var sun=new GameObject("Sun",typeof(Light)).GetComponent<Light>();
-        sun.type=LightType.Directional;sun.transform.rotation=id=="White"?Quaternion.Euler(39,215,0):Quaternion.Euler(34,-48,0);sun.shadows=LightShadows.Soft;
+        sun.type=LightType.Directional;sun.transform.rotation=sunlight.HasValue?Quaternion.Euler(sunlight.Value):id=="White"?Quaternion.Euler(39,215,0):Quaternion.Euler(34,-48,0);sun.shadows=LightShadows.Soft;
         sun.color=new Color(1,.941f,.851f);sun.shadowBias=.03f;sun.shadowNormalBias=.2f;
         QualitySettings.shadows=ShadowQuality.All;QualitySettings.shadowDistance=id=="White"?210:1900;
         QualitySettings.shadowResolution=ShadowResolution.VeryHigh;QualitySettings.shadowCascades=4;
@@ -303,11 +305,15 @@ public static class CityBuild
     static void Build(bool canopyOnly) {
         Directory.CreateDirectory("Build");Directory.CreateDirectory(output);
         ContactCheck.Run();
+        LightFootprintCheck.Run();
         LeafBaker.Run();
         string[] images=Directory.GetFiles("Assets/Materials","*.png").Select(p=>p.Replace('\\','/')).ToArray();
         foreach(var p in images){
             var imp=(TextureImporter)AssetImporter.GetAtPath(p);
             if(p.Contains("Twigs")){imp.sRGBTexture=false;imp.textureCompression=TextureImporterCompression.CompressedHQ;}
+            if(new[]{"Curtain","Classic","Apartment","Roof"}.Contains(Path.GetFileNameWithoutExtension(p))){
+                imp.filterMode=FilterMode.Trilinear;imp.mipMapBias=.35f;
+            }
             imp.mipmapEnabled=true;imp.anisoLevel=4;imp.maxTextureSize=p.Contains("Skyline")?2048:1024;
             imp.wrapMode=p.Contains("Tree")?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             imp.alphaIsTransparency=p.Contains("Tree") || p.Contains("Twigs");imp.SaveAndReimport();
@@ -363,6 +369,22 @@ public static class CityBuild
             Debug.Log("ReCity CANOPY PASSED");
             return;
         }
+        Preview(mat,"ESB",new Vector3(205,480,-512),new Vector3(0,218,0),"-east");
+        Preview(mat,"ESB",new Vector3(53,404,-139),new Vector3(0,345,0),"-crown");
+        Preview(mat,"Chrysler",new Vector3(136,250,-392),new Vector3(0,162,0),"",368);
+        Preview(mat,"Chrysler",new Vector3(-35,261,-119),new Vector3(0,262,0),"-crown");
+        Preview(mat,"Chrysler",new Vector3(39,125,-65),new Vector3(0,105,0),"-trim");
+        Preview(mat,"StPatrickNY",new Vector3(-154.6f,55,115.1f),new Vector3(-46.4f,50,25.6f),"",111,new Vector3(78,119,0));
+        Preview(mat,"WashingtonArch",new Vector3(23.1f,10,29.5f),Vector3.up*11,"",1,new Vector3(57,174,0));
+        Preview(mat,"NYLibrary",new Vector3(135,48,-47.1f),new Vector3(21,15,-11.6f),"",71,new Vector3(67,-68,0));
+        Preview(mat,"GuggenheimNY",new Vector3(-80.9f,17,14.9f),new Vector3(-9.8f,16,.8f),"",1,new Vector3(39,125,0));
+        Preview(mat,"RadioCity",new Vector3(-220.7f,85,65.8f),new Vector3(-27.1f,58,15),"",144,new Vector3(75,131,0));
+        Preview(mat,"RadioCity",new Vector3(-96,12,26.7f),new Vector3(-53.9f,12,18.3f),"-entry",14,new Vector3(68,154,0));
+        Preview(mat,"Verre",new Vector3(134,258,463),Vector3.up*169,"",403,new Vector3(48,-129,0));
+        Preview(mat,"Vessel",new Vector3(-61,44,61),Vector3.up*22,"",1,new Vector3(51,126,0));
+        Preview(mat,"Shed",new Vector3(82,38,-37),Vector3.up*16,"",32,new Vector3(51,-58,0));
+        Preview(mat,"NYTimes",new Vector3(396,238,-201),Vector3.up*157,"",371);
+        Preview(mat,"WinterGarden",new Vector3(-90,25,16),Vector3.up*16,"",1,new Vector3(34,104,0));
         Preview(mat,"Vanderbilt",new Vector3(477,354,-461),new Vector3(-19,180,46));
         Preview(mat,"Liberty",new Vector3(98,57,-131),new Vector3(0,55,0));
         Preview(mat,"BrooklynBridge",new Vector3(147,101,343),new Vector3(-46,38,39));
@@ -383,6 +405,9 @@ public static class CityBuild
         Preview(mat,"Apple",new Vector3(105,13,-253),new Vector3(48,11,-229),"-glass");
         Preview(mat,"Shanghai",new Vector3(545,396,-939),new Vector3(-58,213,75));
         Preview(mat,"Eiffel",new Vector3(-472,180,-138),new Vector3(0,155,0));
+        Preview(mat,"JinMao",new Vector3(-539,220,65),Vector3.up*208,"-front",1,new Vector3(29,129,0));
+        Preview(mat,"JinMao",new Vector3(132,439,-48),Vector3.up*366,"-crown",1,new Vector3(43,-13,0));
+        Preview(mat,"JinMao",new Vector3(70,386,-47),Vector3.up*388,"-spire",1,new Vector3(36,-112,0));
         Preview(mat,"JinMao",new Vector3(395,304,-471),new Vector3(0,209,0));
         Preview(mat,"Burj",new Vector3(721,485,-959),new Vector3(0,392,0));
         Preview(mat,"Kingdom",new Vector3(162,189,-426),new Vector3(0,145,0));
